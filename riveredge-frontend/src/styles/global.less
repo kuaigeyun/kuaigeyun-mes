@@ -1066,15 +1066,15 @@ code {
 }
 
 
-/* 两栏左栏：略深于 layout，与标签栏背景区分 */
+/* 两栏左栏：白底叠填充灰。与 constants.ts TWO_COLUMN_LEFT_PANEL_BACKGROUND 同一串 */
 .two-column-layout-left,
 .two-column-layout-left-custom,
 .two-column-layout-left-tree {
-  background-color: color-mix(
-    in srgb,
-    var(--ant-color-bg-layout, #f5f5f5) 58%,
-    var(--ant-color-fill-secondary, #e8e8e8) 42%
-  );
+  background: linear-gradient(
+      var(--ant-color-fill-secondary, rgba(0, 0, 0, 0.06)),
+      var(--ant-color-fill-secondary, rgba(0, 0, 0, 0.06))
+    ),
+    var(--ant-color-bg-container, #ffffff);
 }
 
 /* 两栏布局内容区骨架；UniTable 填高 / scroll / table-layout 唯一控制面见 uni-table.less */
@@ -1134,6 +1134,7 @@ code {
 .left-panel-scroll-container .ant-tree,
 .two-column-layout-left-tree .ant-tree {
   padding: 10px !important;
+  background: transparent;
 }
 
 /* 树节点上下间距优化 - 左侧面板非 showLine 的树（showLine 依赖 antd 默认行高与 marginBottom，不可压成 32px 固定行） */
@@ -2815,6 +2816,9 @@ code {
   .config-center-category-sider .ant-menu-inline .ant-menu-submenu-title {
     margin-inline: 0;
     width: 100%;
+    /* 左侧圆角沿用菜单 token，右侧直角贴住分割线 */
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
   }
 
   .config-center-tab-layout-single-pane {

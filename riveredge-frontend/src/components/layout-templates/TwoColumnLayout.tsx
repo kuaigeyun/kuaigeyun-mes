@@ -365,7 +365,7 @@ export const TwoColumnLayout: React.FC<TwoColumnLayoutProps> = ({
           borderLeft: `1px solid ${token.colorBorder}`,
           borderRight:
             collapsed || effectiveResizable ? 'none' : `1px solid ${token.colorBorder}`,
-          backgroundColor: TWO_COLUMN_LEFT_PANEL_BACKGROUND,
+          background: TWO_COLUMN_LEFT_PANEL_BACKGROUND,
           display: 'flex',
           flexDirection: 'column',
           height: '100%',
@@ -432,7 +432,7 @@ export const TwoColumnLayout: React.FC<TwoColumnLayoutProps> = ({
               overflow: 'auto',
               display: 'flex',
               flexDirection: 'column',
-              backgroundColor: TWO_COLUMN_LEFT_PANEL_BACKGROUND,
+              background: TWO_COLUMN_LEFT_PANEL_BACKGROUND,
             }}
           >
             {leftContent}
@@ -445,7 +445,7 @@ export const TwoColumnLayout: React.FC<TwoColumnLayoutProps> = ({
               minHeight: 0,
               overflow: 'auto',
               padding: '8px',
-              backgroundColor: TWO_COLUMN_LEFT_PANEL_BACKGROUND,
+              background: TWO_COLUMN_LEFT_PANEL_BACKGROUND,
             }}
           >
             {treeProps.loading ? (

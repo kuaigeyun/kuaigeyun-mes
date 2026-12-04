@@ -1827,7 +1827,7 @@ const RolesPermissionsPage: React.FC = () => {
             maxWidth: `${maxWidthPx}px`,
             flexShrink: 0,
             borderRight: 'none',
-            backgroundColor: TWO_COLUMN_LEFT_PANEL_BACKGROUND,
+            background: TWO_COLUMN_LEFT_PANEL_BACKGROUND,
             display: 'flex',
             flexDirection: 'column',
             height: '100%',

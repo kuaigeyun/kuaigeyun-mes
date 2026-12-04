@@ -10,7 +10,7 @@ import {
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import { App, Button, Col, Descriptions, Row, Space, Spin, Typography } from 'antd';
-import { ArrowLeftOutlined, PlusOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, PlusOutlined, PrinterOutlined } from '@ant-design/icons';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
@@ -36,12 +36,14 @@ import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import {
   UniBatchMenuButton,
+  UniCapabilityBatchButton,
   pickCapability,
   runCapabilityBatchLoop,
   useAuditBatchRunner,
   withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
+import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
@@ -120,6 +122,7 @@ const FundTransfersPage: React.FC = () => {
   const [editingForForm, setEditingForForm] = useState<FundTransfer | null>(null);
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(FUND_TRANSFER_RESOURCE);
+  const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const fundTransferAuditEnabled = useAuditRequired(FUND_TRANSFER_ENTITY, false);
   const fundTransferAuditColumn = useMemo(
     () =>
@@ -1217,6 +1220,29 @@ const FundTransfersPage: React.FC = () => {
             appendAuditDetail={false}
           />,
         ]}
+        rightToolBarActionsBeforeExport={[
+          <UniCapabilityBatchButton
+            key="fund-transfer-print"
+            selectedRowKeys={selectedRowKeys}
+            selectedRecords={selectedRecordsForBatch}
+            capabilityKey="print"
+            permAllowed={Boolean(perms.canPrint)}
+            batchAllowed={(records, perm) => Boolean(perm) && records.length > 0}
+            onRunSelected={(ids) => {
+              openPrint({
+                documentType: 'fund_transfer',
+                documentId: ids[0],
+                documentIds: ids,
+              });
+            }}
+            labels={{
+              single: t('components.uniAction.print'),
+              batch: t('components.uniAction.print'),
+            }}
+            icon={<PrinterOutlined />}
+            size="medium"
+          />,
+        ]}
         request={async (params, sort, _filter, searchFormValues) => {
           const { current, pageSize } = params;
           const range = searchFormValues?.transfer_date_range as [string, string] | undefined;
@@ -1254,6 +1280,24 @@ const FundTransfersPage: React.FC = () => {
           detailRecord ? (
             <DetailDrawerActions
               actions={[
+                {
+                  key: 'print',
+                  visible: Boolean(perms.canPrint) && detailRecord.id != null,
+                  render: (
+                    <Button
+                      {...rowActionKind('print')}
+                      icon={<PrinterOutlined />}
+                      onClick={() =>
+                        openPrint({
+                          documentType: 'fund_transfer',
+                          documentId: detailRecord.id,
+                        })
+                      }
+                    >
+                      {t('components.uniAction.print')}
+                    </Button>
+                  ),
+                },
                 {
                   key: 'workflow',
                   visible: true,
@@ -1403,6 +1447,7 @@ const FundTransfersPage: React.FC = () => {
       </DetailDrawerTemplate>
     </ListPageTemplate>
     {fundTransferAuditModal}
+    {PrintModal}
     </>
   );
 };

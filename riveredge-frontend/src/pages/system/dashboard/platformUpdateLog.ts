@@ -44,6 +44,61 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'fund-transfer-print-template-r01',
+    date: '2026-12-04',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.fund-transfer-print-template-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.fund-transfer-print-template-r01.description',
+  },
+  {
+    id: 'fund-transfer-permission-actions-r01',
+    date: '2026-12-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.fund-transfer-permission-actions-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.fund-transfer-permission-actions-r01.description',
+  },
+  {
+    id: 'other-outbound-unlocated-sentinel-r01',
+    date: '2026-12-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-unlocated-sentinel-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-unlocated-sentinel-r01.description',
+  },
+  {
+    id: 'config-center-menu-end-square-r01',
+    date: '2026-12-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.config-center-menu-end-square-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.config-center-menu-end-square-r01.description',
+  },
+  {
+    id: 'two-column-left-pane-fill-r01',
+    date: '2026-12-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.two-column-left-pane-fill-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.two-column-left-pane-fill-r01.description',
+  },
+  {
+    id: 'personal-messages-list-pane-padding-r01',
+    date: '2026-12-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.personal-messages-list-pane-padding-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.personal-messages-list-pane-padding-r01.description',
+  },
+  {
+    id: 'personal-messages-list-pane-tint-r01',
+    date: '2026-12-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.personal-messages-list-pane-tint-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.personal-messages-list-pane-tint-r01.description',
+  },
+  {
     id: 'other-outbound-pick-department-column-r01',
     date: '2026-12-04',
     type: 'improvement',

@@ -3468,6 +3468,34 @@ export default {
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.title': '销售订单收货地址列宽对齐',
   'pages.dashboard.updateLog.entries.sales-order-shipping-address-width-r01.description':
     '新建编辑销售订单基本信息第三行已按五列排布时，收货地址不再套用双列加宽样式，与联系人、电话列同宽对齐。',
+  'pages.dashboard.updateLog.entries.fund-transfer-print-template-r01.title':
+    '资金调拨单打印模板',
+  'pages.dashboard.updateLog.entries.fund-transfer-print-template-r01.description':
+    '资金调拨增加预置打印模板，列表和详情可打印。模板含调拨账户、付款方式、金额和签核栏。需更新 Web 端并重启后端，打开打印时会加载预设。',
+  'pages.dashboard.updateLog.entries.fund-transfer-permission-actions-r01.title':
+    '资金调拨权限补全',
+  'pages.dashboard.updateLog.entries.fund-transfer-permission-actions-r01.description':
+    '角色权限里资金调拨补齐新建、编辑、删除、导入、导出、提交、审核、撤销、打印。需在应用中心同步快制造后再给角色勾选。',
+  'pages.dashboard.updateLog.entries.other-outbound-unlocated-sentinel-r01.title':
+    '其他出库可选未分库位',
+  'pages.dashboard.updateLog.entries.other-outbound-unlocated-sentinel-r01.description':
+    '其他出库明细选择「未分库位」后可以保存。该选项对应没有库位的早期库存，确认出库按仓库总量扣减。需更新 Web 端并重启后端。',
+  'pages.dashboard.updateLog.entries.config-center-menu-end-square-r01.title':
+    '业务配置分类选中项贴齐分割线',
+  'pages.dashboard.updateLog.entries.config-center-menu-end-square-r01.description':
+    '业务配置左侧分类选中后，左边仍用系统圆角，右边改为直角并贴住分割线，和右侧内容连成一块。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.two-column-left-pane-fill-r01.title':
+    '两栏布局左栏颜色统一',
+  'pages.dashboard.updateLog.entries.two-column-left-pane-fill-r01.description':
+    '两栏页左栏统一为白底上的填充灰，左侧树不再单独铺白底，和我的消息列表区同一套中性色。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.personal-messages-list-pane-padding-r01.title':
+    '我的消息左栏增加内边距',
+  'pages.dashboard.updateLog.entries.personal-messages-list-pane-padding-r01.description':
+    '我的消息左侧列表栏内边距为 8 像素，搜索、分类、消息列表和分页不再贴着边框。需更新 Web 端。',
+  'pages.dashboard.updateLog.entries.personal-messages-list-pane-tint-r01.title':
+    '我的消息列表区与白底分开',
+  'pages.dashboard.updateLog.entries.personal-messages-list-pane-tint-r01.description':
+    '我的消息左侧列表使用系统填充灰，和白底顶栏、右侧正文同一套中性色，空列表时「暂无消息」不再和白底融在一起。需更新 Web 端。',
   'pages.dashboard.updateLog.entries.other-outbound-pick-department-column-r01.title':
     '其他出库列表增加领用部门',
   'pages.dashboard.updateLog.entries.other-outbound-pick-department-column-r01.description':

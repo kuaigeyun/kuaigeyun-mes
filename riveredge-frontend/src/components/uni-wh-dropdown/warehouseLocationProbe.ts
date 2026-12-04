@@ -33,11 +33,15 @@ export function invalidateWarehouseHasLocationsCache(warehouseId?: number): void
   }
 }
 
-/** 有库位仓须已选库位；无库位仓返回 false（不必选手选）。 */
+/**
+ * 有库位仓须已选库位；无库位仓返回 false（不必选手选）。
+ * acceptUnlocatedSentinel：出库下拉「未分库位」的 location_id=0 算已选。入库不要打开。
+ */
 export async function lineLocationSelectionRequired(
   warehouseId: number,
   locationId?: number | null,
   locationCode?: string | null,
+  acceptUnlocatedSentinel = false,
 ): Promise<boolean> {
   const wh = Number(warehouseId);
   if (!(wh > 0)) return true;
@@ -45,6 +49,7 @@ export async function lineLocationSelectionRequired(
   if (!hasLoc) return false;
   const lid = Number(locationId);
   if (Number.isFinite(lid) && lid > 0) return false;
+  if (acceptUnlocatedSentinel && lid === 0) return false;
   return !String(locationCode || '').trim();
 }
 

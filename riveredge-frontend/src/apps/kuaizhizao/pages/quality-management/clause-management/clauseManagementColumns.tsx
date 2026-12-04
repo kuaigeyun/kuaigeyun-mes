@@ -37,7 +37,7 @@ export const ClauseManagementColumn: React.FC<ClauseManagementColumnProps> = ({
         minHeight: 0,
         height: '100%',
         borderRight: isLast ? undefined : `1px solid ${token.colorBorder}`,
-        backgroundColor: width != null ? TWO_COLUMN_LEFT_PANEL_BACKGROUND : token.colorBgContainer,
+        background: width != null ? TWO_COLUMN_LEFT_PANEL_BACKGROUND : token.colorBgContainer,
       }}
     >
       <div

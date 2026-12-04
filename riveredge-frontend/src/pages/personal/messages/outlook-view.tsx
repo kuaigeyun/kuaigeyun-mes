@@ -29,6 +29,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { ListPageTemplate } from '../../../components/layout-templates';
+import { TWO_COLUMN_LEFT_PANEL_BACKGROUND } from '../../../components/layout-templates/constants';
 import { TwoColumnLayoutResizer } from '../../../components/layout-templates/TwoColumnLayoutResizer';
 import { useResizableLeftPanelWidth } from '../../../components/layout-templates/useResizableLeftPanelWidth';
 import { formatDateTime } from '../../../utils/format';
@@ -170,9 +171,9 @@ const OutlookMessagesView: React.FC = () => {
   /** 与自定义字段管理等双栏页一致，使用 colorBorder 而非更浅的 colorBorderSecondary */
   const paneBorderColor = token.colorBorder;
 
-  /** 左栏 B 端分层：顶栏白底，列表区用两栏模板同一套中灰（不用半透明 colorFillAlter） */
+  /** 左栏分层：顶栏白底，列表区与两栏模板左栏同一套填充灰 */
   const leftPaneHeaderBg = token.colorBgContainer;
-  const leftPaneListBg = token.colorBgLayout;
+  const leftPaneListBg = TWO_COLUMN_LEFT_PANEL_BACKGROUND;
   const listItemActiveBg = token.colorBgContainer;
   const leftPaneGroupGlassStyle: React.CSSProperties = {
     padding: '6px 12px',
@@ -182,7 +183,7 @@ const OutlookMessagesView: React.FC = () => {
     position: 'sticky',
     top: 0,
     zIndex: 1,
-    background: `color-mix(in srgb, ${leftPaneListBg} 55%, ${token.colorBgContainer})`,
+    background: leftPaneListBg,
     backdropFilter: 'blur(8px)',
     WebkitBackdropFilter: 'blur(8px)',
     borderBottom: `1px solid ${paneBorderColor}`,
@@ -413,6 +414,8 @@ const OutlookMessagesView: React.FC = () => {
             flexShrink: 0,
             display: 'flex',
             flexDirection: 'column',
+            boxSizing: 'border-box',
+            padding: 8,
             borderRight: 'none',
             background: leftPaneListBg,
           }}

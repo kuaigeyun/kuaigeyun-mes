@@ -23511,7 +23511,11 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     )
 
                     if "location_id" in line_fields:
-                        if line.location_id is None or int(line.location_id) <= 0:
+                        if line.location_id is not None and int(line.location_id) == 0:
+                            # 显式「未分库位」：保留哨兵，确认时按仓级扣无库位台账
+                            item_updates["location_id"] = 0
+                            item_updates["location_code"] = ""
+                        elif line.location_id is None or int(line.location_id) < 0:
                             item_updates["location_id"] = None
                             item_updates["location_code"] = None
                         else:

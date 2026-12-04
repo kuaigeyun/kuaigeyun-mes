@@ -259,10 +259,12 @@ export function twoColumnLeftPanelWidthStorageKey(persistenceId: string): string
 }
 
 /**
- * 两栏左栏背景：在 layout 底色上略加深，与标签栏/内容区（常同 colorBgLayout）拉开层次。
+ * 两栏左栏背景：白底容器叠一层填充灰，得到不透明中性灰。
+ * 与 global.less `.two-column-layout-left*` 必须同一串。
+ * 不用 color-mix(layout, fill-secondary)：fill-secondary 带透明度，混出来会透出页面底色，各页看起来不一样。
  */
 export const TWO_COLUMN_LEFT_PANEL_BACKGROUND =
-  'color-mix(in srgb, var(--ant-color-bg-layout, #f5f5f5) 58%, var(--ant-color-fill-secondary, #e8e8e8) 42%)';
+  'linear-gradient(var(--ant-color-fill-secondary, rgba(0, 0, 0, 0.06)), var(--ant-color-fill-secondary, rgba(0, 0, 0, 0.06))), var(--ant-color-bg-container, #ffffff)';
 
 /** 自定义字段 / 编号规则 / 线边备料等：左侧功能页面列表项（默认白底） */
 export const FEATURE_PAGE_LIST_ITEM_CLASS = 'feature-page-list-item';

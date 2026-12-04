@@ -310,7 +310,7 @@ function OtherOutboundCreateLocationCell({
               validator: async (_, value) => {
                 if (!(warehouseId > 0)) return;
                 const code = formRef.current?.getFieldValue(['items', index, 'location_code']);
-                const need = await lineLocationSelectionRequired(warehouseId, value, code);
+                const need = await lineLocationSelectionRequired(warehouseId, value, code, true);
                 if (need) {
                   throw new Error(t('app.kuaizhizao.warehouseOutbound.msg.selectLocation'));
                 }
@@ -1774,6 +1774,7 @@ const OtherOutboundPage: React.FC = () => {
           Number(it.warehouse_id),
           it.location_id as number | undefined,
           it.location_code as string | undefined,
+          true,
         );
         if (needLoc) {
           const msg = t('app.kuaizhizao.warehouseOutbound.msg.selectLocationForMaterial', {
@@ -1960,7 +1961,7 @@ const OtherOutboundPage: React.FC = () => {
             warehouse_id: lineWhId,
             warehouse_name: String(it.warehouse_name ?? '').trim() || undefined,
             location_id:
-              it.location_id != null && Number(it.location_id) > 0
+              it.location_id != null && Number.isFinite(Number(it.location_id)) && Number(it.location_id) >= 0
                 ? Number(it.location_id)
                 : undefined,
             location_code: it.location_code || undefined,
