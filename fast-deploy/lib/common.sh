@@ -8452,13 +8452,63 @@ _tune_sibling_git_perf() {
     _git_cmd -C "$git_path" config status.showUntrackedFiles no 2>/dev/null || true
 }
 
+# ---------- dist 仓历史裁剪 ----------
+# dist 仓每次发布都是一份完整产物（文件名带内容哈希，几乎所有文件都变），提交逐次累积会让仓库体积
+# 随发布次数线性膨胀。发布后只保留最近 WEB_DIST_KEEP_BUILDS（默认 1）次提交：超出时把这些提交重建成
+# 一条无父的线性链（每个提交都是完整快照，重建后内容、作者、时间、说明不变），由调用方带 lease 强推；
+# 旧产物在远端成为不可达对象，等待托管平台 GC 回收。部署机同步走 fetch + checkout -B + reset --hard，
+# 不依赖历史连续，强推不影响。
+# 只输出数字：调用方用 $() 取值，这里不能打日志（否则告警文本会混进返回值）
+web_dist_keep_builds() {
+    local n="${WEB_DIST_KEEP_BUILDS:-1}"
+    if ! [[ "$n" =~ ^[1-9][0-9]*$ ]]; then
+        n=1
+    fi
+    echo "$n"
+}
+
+# 返回 0 = 历史已改写（调用方须强推）；1 = 无需改写。分支须已检出，顶端为本次发布的提交。
+web_dist_trim_history() {
+    local git_path="$1" keep="$2"
+    local total c new_tip msg
+    total="$(_git_cmd -C "$git_path" rev-list --count HEAD)"
+    [ "${total:-0}" -gt "$keep" ] || return 1
+    new_tip=""
+    while IFS= read -r c; do
+        [ -n "$c" ] || continue
+        msg="$(_git_cmd -C "$git_path" log -1 --format=%B "$c")"
+        new_tip="$(
+            GIT_AUTHOR_NAME="$(_git_cmd -C "$git_path" log -1 --format=%an "$c")" \
+                GIT_AUTHOR_EMAIL="$(_git_cmd -C "$git_path" log -1 --format=%ae "$c")" \
+                GIT_AUTHOR_DATE="$(_git_cmd -C "$git_path" log -1 --format=%aD "$c")" \
+                _git_cmd -C "$git_path" ${WEB_DIST_COMMIT_AUTHOR_ARGS[@]+"${WEB_DIST_COMMIT_AUTHOR_ARGS[@]}"} \
+                commit-tree "${c}^{tree}" ${new_tip:+-p "$new_tip"} -m "$msg"
+        )" || return 1
+    done < <(_git_cmd -C "$git_path" rev-list --topo-order --reverse HEAD | tail -n "$keep")
+    [ -n "$new_tip" ] || return 1
+    # 新链顶端与当前 HEAD 是同一棵树：软重置只移动分支指针，工作区与暂存区不变
+    _git_cmd -C "$git_path" reset --soft "$new_tip" || return 1
+    log_info "dist 仓历史只保留最近 ${keep} 次发布（原有 ${total} 个提交），旧产物已移出历史"
+}
+
+# 强推成功后回收本地克隆里已不可达的旧产物。backup/dist-prev 指向上一次发布的远端顶端，
+# 仍可达故得以保留：需要回退上一版时可把它推回去，不必重新构建。
+web_dist_reclaim_local_objects() {
+    local git_path="$1" start=$SECONDS
+    _git_cmd -C "$git_path" reflog expire --expire=now --all >/dev/null 2>&1 || true
+    _git_cmd -C "$git_path" gc --prune=now --quiet >/dev/null 2>&1 || true
+    log_info "dist 仓本地回收旧对象耗时 $((SECONDS - start))s"
+}
+
 # 发版机：将 riveredge-frontend/dist 发布到 kuaigeyun-dist 仓根（方案 A）。
 # 发布分支 = 被构建的源码分支（develop 的产物进 dist develop，prod 的产物进 dist prod），
 # 与发版机 deploy.env 的 GIT_BRANCH 无关：发版机本地按 develop 部署时仍可为 prod 发版。
+# 发布后历史只保留最近 WEB_DIST_KEEP_BUILDS 次（默认 1），超出即改写并强推。
 publish_web_dist_to_repo() {
     local web_dist_dir="$1" source_branch="$2" source_commit_full="$3" source_commit_short="$4" user_msg="$5"
     load_deploy_env
-    local url path branch token repo_root git_path commit_msg
+    local url path branch token repo_root git_path commit_msg old_tip keep
+    local -a push_args=()
     url="$(_read_repo_url_or_default WEB_DIST_REPO_URL "$DEFAULT_WEB_DIST_REPO_URL")"
     path="$(read_deploy_env_value WEB_DIST_REPO_PATH || true)"
     [ -n "$path" ] || path="$(_dist_default_repo_path)"
@@ -8473,6 +8523,8 @@ publish_web_dist_to_repo() {
     sync_sibling_git_repo "kuaigeyun-dist" "$url" "$path" "$branch" "$token" || return 1
     repo_root="$path"
     git_path="$(_git_native_path "$repo_root")"
+    # 本次同步时的远端顶端：裁剪历史后用它做强推的 lease，远端若已被他人更新则拒绝覆盖
+    old_tip="$(_git_cmd -C "$git_path" rev-parse "origin/${branch}" 2>/dev/null || true)"
     mkdir -p "$repo_root"
     _tune_sibling_git_perf "$git_path"
 
@@ -8524,11 +8576,26 @@ EOF
     local clean_url auth_url
     clean_url="$(_git_strip_auth_url "$url")"
     auth_url="$(_git_auth_url "$clean_url" "$token")"
-    if ! _git_cmd -C "$git_path" push "$auth_url" "HEAD:refs/heads/${branch}"; then
+    keep="$(web_dist_keep_builds)"
+    if [ "${WEB_DIST_KEEP_BUILDS:-1}" != "$keep" ]; then
+        log_warn "WEB_DIST_KEEP_BUILDS=${WEB_DIST_KEEP_BUILDS} 无效（须为 ≥1 的整数），按 ${keep} 处理"
+    fi
+    if web_dist_trim_history "$git_path" "$keep"; then
+        # 历史已改写：仅当远端仍是本次同步时的 old_tip 才覆盖（显式期望值，推送目标是 URL 时同样生效）
+        [ -n "$old_tip" ] && _git_cmd -C "$git_path" branch -f backup/dist-prev "$old_tip"
+        push_args=(--force-with-lease="refs/heads/${branch}:${old_tip}")
+    fi
+    if ! _git_cmd -C "$git_path" push ${push_args[@]+"${push_args[@]}"} "$auth_url" "HEAD:refs/heads/${branch}"; then
         log_error "推送 kuaigeyun-dist 失败"
+        if [ "${#push_args[@]}" -gt 0 ]; then
+            log_error "若远端在本次同步后被他人发布过，lease 会拒绝覆盖：请重新执行 build.web.sh"
+        fi
         return 1
     fi
-    log_ok "Web dist 已推送 → kuaigeyun-dist (${branch}) @ $(_git_cmd -C "$git_path" rev-parse --short HEAD)"
+    if [ "${#push_args[@]}" -gt 0 ]; then
+        web_dist_reclaim_local_objects "$git_path"
+    fi
+    log_ok "Web dist 已推送 → kuaigeyun-dist (${branch}) @ $(_git_cmd -C "$git_path" rev-parse --short HEAD)（历史保留最近 ${keep} 次发布）"
 }
 
 # shellcheck source=aoci_repo.sh

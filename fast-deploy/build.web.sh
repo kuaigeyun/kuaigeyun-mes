@@ -7,11 +7,16 @@
 # 版本渠道：在 develop 分支构建 → dist 仓 develop（开发版）；在 prod 分支构建 → dist 仓 prod（生产版）。
 # 发布分支取当前分支的上游，与发版机 deploy.env 的 GIT_BRANCH 无关。
 #
+# dist 仓体积：每次发布后该分支只保留最近 WEB_DIST_KEEP_BUILDS（默认 1）次提交，超出即把历史改写成
+# 无父链并强推（带 lease），旧产物移出历史；发版机本地保留 backup/dist-prev 以便回退上一版。
+# 详见 lib/common.sh 的 web_dist_trim_history。
+#
 # 生产机 update：git pull 主仓源码 + sync kuaigeyun-dist → riveredge-frontend/dist（见 cmd_ensure_frontend_dist）
 #
 # Usage: ./fast-deploy/build.web.sh [dist 提交说明]
 #
 # 环境变量：
+#   WEB_DIST_KEEP_BUILDS=N          dist 仓每个分支只保留最近 N 次发布（默认 1）
 #   BUILD_WEB_SKIP_PULL=1           跳过「落后则自动 merge 拉取」（仅调试）
 #   BUILD_WEB_SKIP_DIST_PUBLISH=1   只构建不推 dist 仓（本地验证）
 #   BUILD_WEB_SKIP_NPM_BUILD=1      跳过 npm（沿用已有 riveredge-frontend/dist，仅发布 dist 仓）
