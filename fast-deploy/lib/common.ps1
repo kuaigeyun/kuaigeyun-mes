@@ -94,7 +94,8 @@ function Load-DeployEnv {
     }
     if (-not $script:CADDY_START_TIMEOUT) { $script:CADDY_START_TIMEOUT = 45 }
     if (-not $script:TASKIQ_START_TIMEOUT) { $script:TASKIQ_START_TIMEOUT = 180 }
-    if (-not $script:GIT_BRANCH) { $script:GIT_BRANCH = 'develop' }
+    # 版本渠道默认 prod（生产版）；develop 须在 deploy.env 显式配置（与 lib/common.sh 的 load_deploy_env 一致）
+    if (-not $script:GIT_BRANCH) { $script:GIT_BRANCH = 'prod' }
     if (-not $script:GIT_REMOTE) { $script:GIT_REMOTE = 'origin' }
     if (-not $script:LOW_SPEC_MODE) { $script:LOW_SPEC_MODE = '0' }
     if (-not $script:WORKBUDDY_MCP_ENABLE) { $script:WORKBUDDY_MCP_ENABLE = '0' }

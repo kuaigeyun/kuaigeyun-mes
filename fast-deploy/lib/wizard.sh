@@ -1522,13 +1522,12 @@ wizard_ask_mode() {
     esac
 }
 
-# 版本渠道：develop=开发版 / prod=生产版（主仓与前端产物、AOCI、专业/定制/H5 仓统一跟随）。
-# 回车保持当前渠道，存量机器不会因直接回车被切换；仅全新安装且 deploy.env 尚未写渠道时，
-# 默认值随部署模式：生产装 prod、开发装 develop。
+# 版本渠道：prod=生产版（默认）/ develop=开发版（须主动选择）。主仓与前端产物、AOCI、专业/定制/H5 仓统一跟随。
+# 回车 = 当前渠道：deploy.env 已写明渠道的机器保持原值（主动选过 develop 的不会被切走）；
+# 尚未写渠道的机器默认 prod，两种部署模式一致。
 wizard_ask_channel() {
-    local fresh="${1:-0}"
     local env_branch effective previous hint hint_no choice
-    # 须在 load_deploy_env 之前取：它会补默认值 develop
+    # 须在 load_deploy_env 之前取：它会补默认值 prod
     env_branch="${GIT_BRANCH:-}"
     if [ "${WIZARD_CHANNEL_LOCKED:-0}" = "1" ]; then
         load_deploy_env
@@ -1538,23 +1537,24 @@ wizard_ask_channel() {
     effective="$(read_deploy_env_value GIT_BRANCH || true)"
     previous="$effective"
     if [ -z "$effective" ]; then
-        effective="${env_branch:-develop}"
+        effective="${env_branch:-prod}"
         previous="$env_branch"
     fi
     hint="$effective"
-    if [ "$fresh" = "1" ] && [ -z "$previous" ]; then
-        if [ "$DEPLOY_MODE" = "prod" ]; then hint="prod"; else hint="develop"; fi
-    fi
     hint_no=1
-    [ "$hint" = "prod" ] && hint_no=2
+    [ "$hint" = "develop" ] && hint_no=2
 
-    wizard_say "请选择版本渠道（主仓与前端产物、AOCI、专业/定制/H5 仓统一跟随）："
-    echo "    1) 开发版 develop — 最新功能与修复"
-    echo "    2) 生产版 prod — 稳定版本，只接收验证后合入的发布"
+    if [ "$hint" = "prod" ]; then
+        wizard_say "请选择版本渠道（回车=生产版，开发版需主动选择）："
+    else
+        wizard_say "请选择版本渠道（本机已选开发版，回车保持；输入 1 切回生产版）："
+    fi
+    echo "    1) 生产版 prod — 稳定版本，只接收验证后合入的发布"
+    echo "    2) 开发版 develop — 最新功能与修复"
     read -rp "$(echo -e "${WIZARD_CYAN}RiverEdge${WIZARD_RESET} ${WIZARD_DIM}›${WIZARD_RESET} 输入 1 或 2 [默认 ${hint_no}]: ")" choice
     case "${choice:-$hint}" in
-        1|develop) choice="develop" ;;
-        2|prod) choice="prod" ;;
+        1|prod) choice="prod" ;;
+        2|develop) choice="develop" ;;
         *)
             wizard_say_warn "无效选项，按默认 ${hint}"
             choice="$hint"
@@ -2267,7 +2267,7 @@ cmd_wizard_fresh() {
     wizard_stage 1 "系统识别"
     wizard_detect_system
     wizard_ask_mode
-    wizard_ask_channel 1
+    wizard_ask_channel
 
     wizard_stage 2 "安装规划"
     wizard_plan_preinstall

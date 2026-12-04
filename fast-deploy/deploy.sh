@@ -18,7 +18,7 @@
 #   DEPLOY_MODE=prod|dev  可覆盖模式
 #   WIZARD_CHANNEL_LOCKED=1  向导跳过版本渠道询问（沿用 deploy.env 的 GIT_BRANCH：develop / prod）
 #
-# 版本渠道（开发版 develop / 生产版 prod）由 deploy.env 的 GIT_BRANCH 决定，主仓与前端产物、
+# 版本渠道（生产版 prod·默认 / 开发版 develop·主动选择）由 deploy.env 的 GIT_BRANCH 决定，主仓与前端产物、
 # AOCI、专业/定制/H5 仓统一跟随；向导安装/更新时询问，「修改配置 → 版本渠道」可随时切换。
 
 set -euo pipefail
