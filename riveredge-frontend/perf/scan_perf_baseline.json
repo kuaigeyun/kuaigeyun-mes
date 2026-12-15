@@ -1,0 +1,1844 @@
+{
+  "generated_at": "2026-12-04T19:52:26",
+  "git_commit": "bbf765f91",
+  "rules": {
+    "banned": "零容忍：countWithPagedRequests",
+    "heavy_static": "零容忍：静态 import 重库（heavy_static_allow 里的封装文件除外）",
+    "big_limit": "棘轮：只降不升",
+    "fetch_all": "棘轮：只降不升",
+    "fast_poll": "棘轮：只降不升",
+    "measured_ellipsis": "棘轮：只降不升"
+  },
+  "heavy_static_allow": [
+    "src/apps/funide-oa/components/RdProjectGanttChart.tsx",
+    "src/apps/haoligo/utils/hr/exportLivingPayoutXlsx.ts",
+    "src/apps/haoligo/utils/hr/exportWelfareRegisterXlsx.ts",
+    "src/apps/kuaioa/utils/exportLivingPayoutXlsx.ts",
+    "src/apps/kuaioa/utils/exportWelfareRegisterXlsx.ts",
+    "src/apps/kuaiplm/components/RdProjectGanttChart.tsx",
+    "src/apps/kuaizhizao/components/SalesOrderGanttChart.tsx",
+    "src/apps/kuaizhizao/pages/delivery-project/components/DeliveryProjectGanttChart.tsx",
+    "src/components/file-preview/OfficeDocPreviewPane.tsx",
+    "src/components/pcb-preview/PcbSvgViewer.tsx",
+    "src/components/step-preview/StepModelViewer.tsx",
+    "src/hooks/useEchartsInstance.ts",
+    "src/pages/system/dashboard/analysis/BusinessBoardPage.tsx",
+    "src/pages/system/dashboard/analysis/components/BoardHero3D.tsx",
+    "src/pages/system/login-logs/LoginLogsWorldMap.tsx",
+    "src/utils/pcbDocFileLoader.ts",
+    "src/utils/schDocFileLoader.ts",
+    "src/utils/stepFileLoader.ts"
+  ],
+  "files": {
+    "src/apps/funide-oa/kz/components/CustomerFollowUpFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/kz/components/EquipmentFactoryBindingFields.tsx": {
+      "banned": 0,
+      "big_limit": 5,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/kz/utils/ledgerImportUpsert.ts": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/BatchCreateStorageLocationModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/DrawingFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/InspectionStagesEditor.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/MaterialForm.tsx": {
+      "banned": 0,
+      "big_limit": 7,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/MaterialGroupFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/MaterialVariantCombinationsTable.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/OperationFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 7,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/OperationSequenceEditor.tsx": {
+      "banned": 0,
+      "big_limit": 3,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/PartnerPriceVariantPricesEditor.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/PartnerPriceVariantPricesTable.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/ProductionLineFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/ProductProcessLinesTable.tsx": {
+      "banned": 0,
+      "big_limit": 5,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/ProductProcessPanel.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/RouteFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/StepBomImportWizard.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/StorageAreaFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/StorageLocationFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/WarehouseFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/WorkCenterFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/WorkshopFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/components/WorkstationFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/hooks/useImportMaterialUnitOptions.ts": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/hooks/useMaterialUnitOptions.ts": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/pages/process/sop/index.tsx": {
+      "banned": 0,
+      "big_limit": 3,
+      "fetch_all": 3,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/pages/process/sop/SOPBatchCreateSteps.tsx": {
+      "banned": 0,
+      "big_limit": 3,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/md/pages/supply-chain/partner-price-books/index.tsx": {
+      "banned": 0,
+      "big_limit": 5,
+      "fetch_all": 2,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaiplm/bom-collaborations/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaiplm/material-reviews/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaiplm/mold-sample-orders/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaiplm/product-firmwares/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaiplm/production-files/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaiplm/prototype-build-sheets/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaiplm/sample-process-applications/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaiplm/trial-flows/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/equipment/detail/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/equipment/index.tsx": {
+      "banned": 0,
+      "big_limit": 7,
+      "fetch_all": 1,
+      "fast_poll": 0,
+      "measured_ellipsis": 1
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/equipment-acceptances/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/equipment-calibrations/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/equipment-faults/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/equipment-line-rebinds/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/equipment-scrap/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/equipment-transfers/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/inspection-schemes/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/maintenance-plan-calendar/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/maintenance-plans/index.tsx": {
+      "banned": 0,
+      "big_limit": 3,
+      "fetch_all": 0,
+      "fast_poll": 0,
+      "measured_ellipsis": 1
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/maintenance-schemes/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/patrol-routes/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/route-patrols/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/spare-part-requisitions/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/equipment-management/spot-checks/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/quality-management/quality-complaints/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/kuaizhizao/quality-management/supplier-evaluations/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/factory/plants/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/factory/production-lines/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/factory/work-centers/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/factory/work-groups/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/factory/workshops/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/factory/workstations/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/materials/bom/designer.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/materials/bom/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/materials/management.tsx": {
+      "banned": 0,
+      "big_limit": 13,
+      "fetch_all": 2,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/materials/units/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 2,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/process/defect-types/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/process/drawings/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/process/operations/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0,
+      "measured_ellipsis": 1
+    },
+    "src/apps/funide-oa/pages/master-data/process/routes/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 2,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/supply-chain/customers/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/supply-chain/suppliers/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/warehouse/storage-areas/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/warehouse/storage-locations/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/master-data/warehouse/warehouses/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/funide-oa/pages/project-proposals/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/haoligo/pages/equipment/ledger/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/haoligo/pages/equipment/reports/capacity/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/haoligo/pages/finance/equipment-contracts/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/haoligo/pages/finance/equipment-payables/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/haoligo/pages/finance/invoice-verify/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/haoligo/pages/finance/payments/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/haoligo/pages/molds/documents/outsource-maintenance/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/haoligo/pages/molds/documents/trial/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/haoligo/pages/molds/ledger/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/haoligo/pages/molds/warehouse/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaicaiwu/pages/cost-management/cost-calculations/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaicaiwu/pages/cost-management/cost-report/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaicaiwu/pages/cost-management/CostOptimizationPanel.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaicaiwu/pages/cost-management/outsource-cost/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaicaiwu/pages/cost-management/production-cost/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaicaiwu/pages/cost-management/purchase-cost/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaicaiwu/pages/cost-management/quality-cost/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaicaiwu/pages/cost-management/standard-costs/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaicaiwu/pages/fixed-assets/assets/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaicaiwu/pages/fixed-assets/changes/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaicaiwu/pages/fixed-assets/depreciation-adjustments/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaicaiwu/pages/fixed-assets/depreciation-runs/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaicaiwu/pages/fixed-assets/disposals/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaicaiwu/pages/gl-management/books/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaicaiwu/pages/gl-management/vouchers/index.tsx": {
+      "banned": 0,
+      "big_limit": 4,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaiiot/services/kuaiiot.ts": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaiplm/pages/bom-collaborations/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaiplm/pages/material-reviews/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaiplm/pages/mold-sample-orders/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaiplm/pages/product-firmwares/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaiplm/pages/production-files/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaiplm/pages/project-proposals/ProjectProposalsGenericPage.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaiplm/pages/prototype-build-sheets/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaiplm/pages/sample-process-applications/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaiplm/pages/trial-flows/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaireport/pages/DashboardList.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaireport/pages/ReportViewer.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/components/CustomerFollowUpFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/components/EquipmentFactoryBindingFields.tsx": {
+      "banned": 0,
+      "big_limit": 5,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/components/GanttSchedulingChart/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/components/OutsourceOrderProcessIssueModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/dashboard/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 0,
+      "fast_poll": 1
+    },
+    "src/apps/kuaizhizao/pages/delivery-project/shared/deliveryListExport.ts": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/equipment/detail/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/equipment/index.tsx": {
+      "banned": 0,
+      "big_limit": 7,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/equipment-acceptances/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/equipment-calibrations/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/equipment-faults/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/equipment-line-rebinds/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/equipment-scrap/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/equipment-transfers/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/inspection-schemes/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/maintenance-plan-calendar/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/maintenance-plans/index.tsx": {
+      "banned": 0,
+      "big_limit": 3,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/maintenance-reminders/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/maintenance-schemes/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/measuring-instruments/calibration-reminders/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/measuring-instruments/calibrations/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/measuring-instruments/detail/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/measuring-instruments/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/mold-borrows/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/mold-calibrations/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/mold-maintenance-schemes/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/mold-maintenances/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/mold-repair-schemes/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/mold-repairs/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/mold-returns/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/mold-scrap-applications/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/mold-trials/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/molds/detail/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/molds/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/patrol-routes/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/route-patrols/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/shared/equipmentMasterCrudImportExport.ts": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 2,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/spare-part-requisitions/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/spot-checks/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/spot-checks/spotCheckExcelImport.ts": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 2,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/tool-borrows/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/tool-calibrations/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/tool-ledger/detail/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/tool-ledger/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/tool-maintenance-schemes/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/tool-maintenances/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/tool-repair-schemes/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/tool-repairs/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/tool-returns/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/equipment-management/tool-scrap-applications/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/finance-management/document-reconciliation/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/finance-management/fund-transfers/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/finance-management/payables/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/finance-management/payments/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/finance-management/prepayments/index.tsx": {
+      "banned": 0,
+      "big_limit": 3,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/finance-management/price-settlement/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/finance-management/receipts/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/finance-management/receivables/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/finance-management/shared/FinanceNotesPage.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/finance-management/shared/FinanceRefundVoucherPage.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/outsource-management/outsource-orders/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/performance/employee-configs/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/performance/shift-rosters/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/performance/summaries/components/WorkGroupDistributeModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/performance/summaries/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/plan-management/demand-computation/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/plan-management/demand-management/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/plan-management/demand-replan-dashboard/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/plan-management/scheduling/index.tsx": {
+      "banned": 0,
+      "big_limit": 3,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/production-execution/outsource-orders/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/production-execution/work-orders/index.tsx": {
+      "banned": 0,
+      "big_limit": 14,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/production-execution/work-orders/kiosk.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/purchase-management/payment-applications/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/purchase-management/purchase-inquiries/index.tsx": {
+      "banned": 0,
+      "big_limit": 5,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/purchase-management/purchase-orders/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/purchase-management/purchase-requisitions/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/purchase-management/purchase-returns/index.tsx": {
+      "banned": 0,
+      "big_limit": 3,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/purchase-management/receipt-notices/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/quality-management/nonconforming-ledger/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/quality-management/quality-complaints/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/quality-management/quality-patrol/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/quality-management/supplier-evaluations/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/sales-management/quotations/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 2,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/sales-management/sales-contracts/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/sales-management/sales-contracts/SalesContractTermsManageModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/sales-management/sales-orders/index.tsx": {
+      "banned": 0,
+      "big_limit": 3,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/sales-management/sales-returns/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/sales-management/sales-reviews/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/sales-management/shipment-notices/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/batch-inventory-query/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/customer-material-registration/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/delivery-notes/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/inbound/inboundHubDeepLink.ts": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/inbound/InboundOutsourcePullEntryPage.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/inbound/inboundPoReceiptEntryUtils.ts": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/inbound/InboundSalesReturnPullEntryPage.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/inbound/InboundWorkOrderPullEntryPage.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/inventory/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/inventory-alert/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/inventory-transfer/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/material-borrows/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/material-returns/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/other-inbound/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/other-outbound/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/outbound/outboundHubDeepLink.ts": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/outbound/OutboundHubEditModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/outbound/OutboundOutsourcePullEntryPage.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/outbound/OutboundSalesOrderPullEntryPage.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/pages/warehouse-management/outbound/OutboundWorkOrderPullEntryPage.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0,
+      "measured_ellipsis": 1
+    },
+    "src/apps/kuaizhizao/utils/ledgerImportUpsert.ts": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/kuaizhizao/utils/partnerPayeeAccounts.ts": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/BatchCreateStorageLocationModal.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/DrawingFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/InspectionStagesEditor.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/MaterialForm.tsx": {
+      "banned": 0,
+      "big_limit": 7,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/MaterialFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/MaterialGroupFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/MaterialVariantCombinationsTable.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/OperationFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 7,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/OperationSequenceEditor.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/OrderLineVariantAttributesCell.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/PartnerPriceVariantPricesEditor.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/PartnerPriceVariantPricesTable.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/ProductionLineFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/ProductProcessLinesTable.tsx": {
+      "banned": 0,
+      "big_limit": 5,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/ProductProcessPanel.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/StepBomImportWizard.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/StorageAreaFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/StorageLocationFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/WarehouseFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/WorkCenterFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/WorkCenterSelectDropdown.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/WorkGroupSelectDropdown.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/WorkshopFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/components/WorkstationFormModal.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/hooks/useImportMaterialUnitOptions.ts": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/hooks/useMaterialUnitOptions.ts": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/factory/plants/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/factory/production-lines/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/factory/work-centers/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/factory/work-groups/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/factory/workshops/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/factory/workstations/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/materials/batches/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/materials/bom/designer.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/materials/bom/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/materials/management.tsx": {
+      "banned": 0,
+      "big_limit": 13,
+      "fetch_all": 2,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/materials/serials/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/materials/units/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 2,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/process/defect-types/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/process/drawings/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/process/operations/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/process/routes/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 2,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/process/sop/index.tsx": {
+      "banned": 0,
+      "big_limit": 3,
+      "fetch_all": 3,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/process/sop/SOPBatchCreateSteps.tsx": {
+      "banned": 0,
+      "big_limit": 3,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/supply-chain/customers/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 3,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/supply-chain/partner-price-books/index.tsx": {
+      "banned": 0,
+      "big_limit": 3,
+      "fetch_all": 3,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/supply-chain/suppliers/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 3,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/warehouse/storage-areas/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/warehouse/storage-locations/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/pages/warehouse/warehouses/index.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/master-data/utils/activeOperationCatalog.ts": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/components/business-notification-rules/NotificationRulesPanel.tsx": {
+      "banned": 0,
+      "big_limit": 2,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/components/uni-im/UniImDock.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 0,
+      "fast_poll": 3
+    },
+    "src/components/uni-variant-sku-batch-picker/VariantSkuPickerPanel.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/pages/infra/packages/form.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/pages/infra/scheduled-tasks/list/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/pages/infra/scripts/list/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/pages/system/applications/list/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/pages/system/approval-processes/instances/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/pages/system/approval-processes/instances/kanban-view.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/pages/system/code-rules/list/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 0,
+      "fast_poll": 0
+    },
+    "src/pages/system/dashboard/analysis/BusinessBoardPage.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 0,
+      "fast_poll": 4
+    },
+    "src/pages/system/equipment/list/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/pages/system/equipment-faults/list/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/pages/system/maintenance-plans/list/index.tsx": {
+      "banned": 0,
+      "big_limit": 1,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/pages/system/messages/config/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/pages/system/messages/template/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/pages/system/molds/list/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/pages/system/print-devices/list/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/pages/system/print-templates/list/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/pages/system/report-templates/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/pages/system/working-hours-configs/index.tsx": {
+      "banned": 0,
+      "big_limit": 0,
+      "fetch_all": 1,
+      "fast_poll": 0
+    },
+    "src/apps/haoligo/components/EquipmentStatusTrafficLight.tsx": {
+      "measured_ellipsis": 1
+    },
+    "src/apps/haoligo/pages/haier-iot/data-upload/HaierIotBatchScheduleToolbar.tsx": {
+      "measured_ellipsis": 1
+    },
+    "src/apps/haoligo/pages/molds/documents/maintenance-complete/MoldMaintenanceCompleteSheetPage.tsx": {
+      "measured_ellipsis": 1
+    },
+    "src/apps/kuaiconnect/pages/application-connections/AppConnectorMarket.tsx": {
+      "measured_ellipsis": 1
+    },
+    "src/apps/kuaizhizao/components/AfterSalesTicketFormModal.tsx": {
+      "measured_ellipsis": 1
+    },
+    "src/apps/kuaizhizao/components/OutsourceIssueFormContent.tsx": {
+      "measured_ellipsis": 1
+    },
+    "src/apps/kuaizhizao/pages/delivery-project/components/DurationRulesByProductModelEditor.tsx": {
+      "measured_ellipsis": 1
+    },
+    "src/apps/kuaizhizao/pages/sales-management/shared/materialLineFormDetail.tsx": {
+      "measured_ellipsis": 1
+    },
+    "src/pages/system/application-connections/AppConnectorMarket.tsx": {
+      "measured_ellipsis": 1
+    },
+    "src/pages/system/dashboard/DashboardKpiRichCard.tsx": {
+      "measured_ellipsis": 1
+    },
+    "src/pages/system/menus/CustomMenuLayoutEditor.tsx": {
+      "measured_ellipsis": 2
+    },
+    "src/pages/system/online-users/index.tsx": {
+      "measured_ellipsis": 1
+    }
+  }
+}

@@ -1,0 +1,130 @@
+/**
+ * MultiTabListPageTemplate 布局契约：
+ * - 纵向：Card 表体内部滚动，外层 uni-tabs 不抢滚动
+ * - 横向：UniTable 滚动口承担 scroll.x；祖先须 min-width:0，禁止 overflow-x:hidden 裁切右固定操作列
+ * - Tab 栏与内容区水平内边距与 constants.MULTI_TAB_LIST_PAGE_CONTENT_PADDING_PX 一致（默认 16px）
+ */
+
+@multi-tab-list-page-padding-inline: 16px;
+
+.multi-tab-list-page-container {
+  min-height: 0;
+  min-width: 0;
+}
+
+.multi-tab-list-page-template {
+  min-width: 0;
+}
+
+.multi-tab-list-page-card.ant-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+
+  > .ant-card-head {
+    flex-shrink: 0;
+    margin-bottom: 0;
+    border-bottom: none;
+    padding-inline: @multi-tab-list-page-padding-inline;
+  }
+
+  > .ant-card-head .ant-tabs-nav {
+    margin-inline: 0;
+  }
+
+  > .ant-card-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  > .ant-card-body.multi-tab-list-page-card-body {
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  > .ant-card-body:has(.multi-tab-list-page-tab-pane) {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.multi-tab-list-page-tab-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.multi-tab-list-page-document-scroll {
+  height: auto;
+  overflow: visible;
+
+  .multi-tab-list-page-template {
+    height: auto !important;
+    overflow: visible !important;
+    flex: none;
+  }
+
+  .multi-tab-list-page-card.ant-card {
+    flex: none;
+  }
+
+  .multi-tab-list-page-card.ant-card > .ant-card-body,
+  .multi-tab-list-page-card.ant-card > .ant-card-body.multi-tab-list-page-card-body {
+    flex: none;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .multi-tab-list-page-tab-host {
+    flex: none;
+    min-height: 0;
+    overflow: visible;
+  }
+}
+
+/* 平台管理等表单页：页签栏固定，当前页签内容在卡片内滚动 */
+.multi-tab-list-page-tab-scroll {
+  .multi-tab-list-page-card.ant-card > .ant-card-body.multi-tab-list-page-card-body {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .multi-tab-list-page-tab-host {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+  }
+}
+
+.multi-tab-list-page-tab-host {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+
+  > .uni-table-container {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+  }
+}

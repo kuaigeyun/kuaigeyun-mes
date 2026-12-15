@@ -1,0 +1,62 @@
+/**
+ * 状态徽章外观（类名 `uni-badge-style`）。
+ * 浅底 + 描边 + 语义色字，简约与多彩同一套；字号跟随系统字号。
+ * 只挂在 StatusTag / 单据状态徽章上，不作用到 MarkerTag。
+ *
+ * 进行中（processing / blue）用固定蓝，不读主题色。
+ * 主题色只留给按钮。红主题下若徽章跟着主色，已生效、待我审核会和驳回、逾期混成一类。
+ */
+:root {
+  --re-status-active-text: #0958d9;
+  --re-status-active-bg: #e6f4ff;
+  --re-status-active-border: #91caff;
+}
+
+[data-theme='dark'] {
+  --re-status-active-text: #1668dc;
+  --re-status-active-bg: #111a2c;
+  --re-status-active-border: #15325b;
+}
+
+.ant-tag.uni-badge-style {
+  font-weight: var(--ant-font-weight, 400);
+  font-size: var(--ant-font-size, 14px) !important;
+  line-height: var(--ant-line-height, 1.5715) !important;
+}
+
+.ant-tag.uni-badge-style.ant-tag-success,
+.ant-tag.uni-badge-style.ant-tag-green {
+  color: var(--ant-color-success-text, var(--ant-color-success)) !important;
+  background: var(--ant-color-success-bg) !important;
+  border-color: var(--ant-color-success-border) !important;
+}
+
+.ant-tag.uni-badge-style.ant-tag-processing,
+.ant-tag.uni-badge-style.ant-tag-blue {
+  color: var(--re-status-active-text) !important;
+  background: var(--re-status-active-bg) !important;
+  border-color: var(--re-status-active-border) !important;
+}
+
+.ant-tag.uni-badge-style.ant-tag-warning,
+.ant-tag.uni-badge-style.ant-tag-gold,
+.ant-tag.uni-badge-style.ant-tag-orange {
+  color: var(--ant-color-warning-text, var(--ant-color-warning)) !important;
+  background: var(--ant-color-warning-bg) !important;
+  border-color: var(--ant-color-warning-border) !important;
+}
+
+.ant-tag.uni-badge-style.ant-tag-error,
+.ant-tag.uni-badge-style.ant-tag-red,
+.ant-tag.uni-badge-style.ant-tag-volcano {
+  color: var(--ant-color-error-text, var(--ant-color-error)) !important;
+  background: var(--ant-color-error-bg) !important;
+  border-color: var(--ant-color-error-border) !important;
+}
+
+.ant-tag.uni-badge-style.ant-tag-solid.ant-tag-default,
+.ant-tag.uni-badge-style.ant-tag-solid.re-status-badge-draft {
+  color: var(--ant-color-text-secondary) !important;
+  background: var(--ant-color-fill-quaternary) !important;
+  border-color: var(--ant-color-border-secondary) !important;
+}

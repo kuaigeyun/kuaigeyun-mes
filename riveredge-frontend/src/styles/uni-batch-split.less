@@ -1,0 +1,38 @@
+/**
+ * uni-batch 分裂按钮：Popconfirm 包裹会破坏 Compact 边框，需 display:contents 修复
+ */
+.uni-batch-split-toolbar.ant-space-compact {
+  > span {
+    display: contents;
+  }
+
+  .ant-btn-compact-last-item {
+    padding-inline: 8px;
+  }
+
+  .ant-btn-dangerous:not(:disabled):hover,
+  .ant-btn-dangerous:not(:disabled):focus-visible {
+    z-index: 1;
+  }
+}
+
+/**
+ * uni-pull 分裂按钮：Dropdown 触发器外层 span 会打断 Compact 拼接，统一抹平包装层
+ */
+.uni-pull-create-toolbar.ant-space-compact {
+  > span {
+    display: contents;
+  }
+
+  /* 下拉块取主题色和按下色的中点。两色都在同一套色阶上。
+     不混黑：混黑会发灰。也不单独降明度：这个蓝贴着色域边，降明度会把红色通道削掉。 */
+  .uni-pull-create-dropdown.ant-btn {
+    --ant-btn-color-base: color-mix(in oklch, var(--ant-color-primary) 50%, var(--ant-color-primary-active)) !important;
+    --ant-btn-color-hover: color-mix(in oklch, var(--ant-color-primary) 72%, var(--ant-color-primary-active)) !important;
+    --ant-btn-color-active: var(--ant-color-primary-active) !important;
+    border-inline-start-color: var(--ant-color-primary) !important;
+    --ant-btn-text-color: #fff !important;
+    --ant-btn-text-color-hover: #fff !important;
+    --ant-btn-text-color-active: #fff !important;
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "_comment": "标准请求集：每个接口声明类别（simple=简单读 / list=列表 / stats=统计与角标）。req_profile.py 逐条发只读 GET，按 perf/query_budgets.json 校验。路径相对 /api/v1；no_api_prefix 的条目按原样请求。新增列表/统计接口时在此登记一行。",
+  "baseline": [
+    { "group": "framework", "class": "simple", "method": "GET", "path": "/health", "no_api_prefix": true, "repeat": 30 },
+    { "group": "framework", "class": "simple", "method": "GET", "path": "/auth/me", "repeat": 30 }
+  ],
+  "targets": [
+    { "group": "shell", "class": "simple", "method": "GET", "path": "/core/menus/navigation-tree" },
+    { "group": "shell", "class": "simple", "method": "GET", "path": "/core/menus/backend-home" },
+    { "group": "shell", "class": "simple", "method": "GET", "path": "/core/applications/installed?is_active=true" },
+    { "group": "shell", "class": "simple", "method": "GET", "path": "/infra/business-config" },
+    { "group": "shell", "class": "simple", "method": "GET", "path": "/core/site-settings" },
+    { "group": "shell", "class": "simple", "method": "GET", "path": "/personal/user-preferences" },
+    { "group": "shell", "class": "simple", "method": "GET", "path": "/personal/user-messages/stats" },
+    { "group": "shell", "class": "simple", "method": "GET", "path": "/personal/im/conversations?page=1&page_size=50" },
+    { "group": "shell", "class": "simple", "method": "GET", "path": "/core/permission-policies/me/field-masks" },
+    { "group": "shell", "class": "simple", "method": "GET", "path": "/core/departments/tree?is_active=true" },
+    { "group": "shell", "class": "simple", "method": "GET", "path": "/core/users?page=1&page_size=50&keyword=&is_active=true" },
+    { "group": "shell", "class": "simple", "method": "GET", "path": "/core/data-dictionaries/code/ORDER_TYPE" },
+    { "group": "shell", "class": "simple", "method": "GET", "path": "/saved-searches?page_path=%2Fsystem%2Fprint-templates&include_shared=true" },
+    { "group": "custom fields", "class": "simple", "method": "GET", "path": "/core/custom-fields/by-table/apps_kuaizhizao_sales_orders?is_active=true" },
+
+    { "group": "sales", "class": "list", "method": "GET", "path": "/apps/kuaizhizao/sales-orders?skip=0&limit=20&order_by=-created_at&include_items=true&list_scope=all" },
+    { "group": "sales", "class": "stats", "method": "GET", "path": "/apps/kuaizhizao/sales-orders/statistics?list_scope=all" },
+    { "group": "sales", "class": "simple", "method": "GET", "path": "/apps/kuaizhizao/sales-orders/salesmen?list_scope=all" },
+    { "group": "sales", "class": "list", "method": "GET", "path": "/apps/kuaizhizao/quotations?skip=0&limit=20&order_by=-created_at&list_scope=all&include_items=true" },
+    { "group": "sales", "class": "list", "method": "GET", "path": "/apps/kuaizhizao/sales-deliveries?skip=0&limit=20&order_by=-created_at" },
+    { "group": "sales", "class": "list", "method": "GET", "path": "/apps/kuaizhizao/shipment-notices?skip=0&limit=20&order_by=-created_at&include_items=true" },
+
+    { "group": "purchase", "class": "list", "method": "GET", "path": "/apps/kuaizhizao/purchase-orders?skip=0&limit=20&order_by=-created_at&include_items=true" },
+    { "group": "purchase", "class": "stats", "method": "GET", "path": "/apps/kuaizhizao/purchase-orders/statistics" },
+    { "group": "purchase", "class": "list", "method": "GET", "path": "/apps/kuaizhizao/purchase-requisitions?skip=0&limit=20&order_by=-created_at&include_items=true" },
+    { "group": "purchase", "class": "list", "method": "GET", "path": "/apps/kuaizhizao/receipt-notices?skip=0&limit=20&order_by=-created_at&include_items=true" },
+    { "group": "purchase", "class": "list", "method": "GET", "path": "/apps/kuaizhizao/purchase-receipts?skip=0&limit=20&order_by=-created_at" },
+
+    { "group": "production", "class": "list", "method": "GET", "path": "/apps/kuaizhizao/work-orders?skip=0&limit=20&include_readiness=false&include_scores=false&include_operation_steps=true&include_downstream_push_progress=true&order_by=-code" },
+    { "group": "production", "class": "stats", "method": "GET", "path": "/apps/kuaizhizao/work-orders/statistics" },
+    { "group": "production", "class": "simple", "method": "GET", "path": "/apps/kuaizhizao/work-orders/execution-config" },
+    { "group": "production", "class": "list", "method": "GET", "path": "/apps/kuaizhizao/reporting?skip=0&limit=20&order_by=-created_at" },
+    { "group": "production", "class": "stats", "method": "GET", "path": "/apps/kuaizhizao/reporting/overview-statistics" },
+
+    { "group": "warehouse", "class": "list", "method": "GET", "path": "/apps/kuaizhizao/reports/inventory/material-balances?current=1&page_size=20&include_zero_stock=true" },
+    { "group": "warehouse", "class": "stats", "method": "GET", "path": "/apps/kuaizhizao/reports/inventory/material-balances/summary?include_zero_stock=true" },
+    { "group": "warehouse", "class": "simple", "method": "GET", "path": "/apps/master-data/warehouse/warehouses?limit=1000&is_active=true" },
+
+    { "group": "master-data", "class": "list", "method": "GET", "path": "/apps/master-data/materials?skip=0&limit=20&sortBy=created_at&sortOrder=desc&treeView=true" },
+    { "group": "master-data", "class": "simple", "method": "GET", "path": "/apps/master-data/materials/units?skip=0&limit=500&is_active=true" },
+    { "group": "master-data", "class": "simple", "method": "GET", "path": "/apps/master-data/materials/groups/tree" },
+
+    { "group": "dashboard", "class": "stats", "method": "GET", "path": "/apps/kuaizhizao/dashboard/sales-summary?is_active=true" },
+    { "group": "dashboard", "class": "stats", "method": "GET", "path": "/apps/kuaizhizao/dashboard/todos?limit=8&module=sales" },
+    { "group": "dashboard", "class": "stats", "method": "GET", "path": "/apps/kuaizhizao/dashboard/sales-top10?limit=10" },
+    { "group": "dashboard", "class": "stats", "method": "GET", "path": "/apps/kuaizhizao/dashboard/menu-badge-counts" },
+
+    { "group": "quality", "class": "stats", "method": "GET", "path": "/apps/kuaizhizao/quality/pending-inspections?limit=20" },
+    { "group": "quality", "class": "stats", "method": "GET", "path": "/apps/kuaizhizao/quality/inspection-center-summary" },
+    { "group": "quality", "class": "stats", "method": "GET", "path": "/apps/kuaizhizao/quality-patrols/tasks?limit=20" },
+
+    { "group": "system", "class": "list", "method": "GET", "path": "/core/print-templates?skip=0&limit=20" },
+    { "group": "system", "class": "stats", "method": "GET", "path": "/core/print-templates/categories" },
+    { "group": "system", "class": "list", "method": "GET", "path": "/core/message-templates?skip=0&limit=20" },
+    { "group": "system", "class": "list", "method": "GET", "path": "/core/code-rules?page=1&page_size=20" },
+    { "group": "system", "class": "list", "method": "GET", "path": "/core/roles?page=1&page_size=20" },
+    { "group": "system", "class": "list", "method": "GET", "path": "/core/operation-logs?page=1&page_size=20" },
+    { "group": "system", "class": "list", "method": "GET", "path": "/core/login-logs?page=1&page_size=20" }
+  ]
+}

@@ -1,0 +1,442 @@
+{
+ "_comment": "P0 治理前的画像快照（联调共享库，远程往返约 50ms/次，墙钟被放大，仅 SQL 条数有对比意义）。HTTP 级数据取自 2026-12-04 当天提交线上的画像产物；菜单角标分区数据由服务层直调得到。",
+ "captured_at": "2026-12-04",
+ "commit": "b628d9173",
+ "http_tenant": 1,
+ "http_user": "guest",
+ "http_routes": {
+  "/health": {
+   "n_sql": 2,
+   "db_ms": 94.2,
+   "wall_ms": 121,
+   "status": 404,
+   "source": "profile_results_before.json"
+  },
+  "/auth/me": {
+   "n_sql": 11,
+   "db_ms": 392.3,
+   "wall_ms": 378,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/core/menus/navigation-tree": {
+   "n_sql": 6,
+   "db_ms": 421.9,
+   "wall_ms": 467,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/core/menus/backend-home": {
+   "n_sql": 6,
+   "db_ms": 196.7,
+   "wall_ms": 203,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/core/applications/installed?is_active=true": {
+   "n_sql": 9,
+   "db_ms": 767.7,
+   "wall_ms": 1183,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/infra/business-config": {
+   "n_sql": 6,
+   "db_ms": 1434.7,
+   "wall_ms": 1449,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/core/site-settings": {
+   "n_sql": 11,
+   "db_ms": 1723.3,
+   "wall_ms": 1743,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/personal/user-preferences": {
+   "n_sql": 6,
+   "db_ms": 345.0,
+   "wall_ms": 371,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/personal/user-messages/stats": {
+   "n_sql": 8,
+   "db_ms": 377.6,
+   "wall_ms": 385,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/personal/im/conversations?page=1&page_size=50": {
+   "n_sql": 15,
+   "db_ms": 965.2,
+   "wall_ms": 984,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/core/permission-policies/me/field-masks": {
+   "n_sql": 11,
+   "db_ms": 583.6,
+   "wall_ms": 672,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/core/departments/tree?is_active=true": {
+   "n_sql": 62,
+   "db_ms": 3265.5,
+   "wall_ms": 3296,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/core/users?page=1&page_size=50&keyword=&is_active=true": {
+   "n_sql": 10,
+   "db_ms": 593.6,
+   "wall_ms": 515,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/core/data-dictionaries/code/ORDER_TYPE": {
+   "n_sql": 16,
+   "db_ms": 705.7,
+   "wall_ms": 717,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/saved-searches?page_path=%2Fsystem%2Fprint-templates&include_shared=true": {
+   "n_sql": 4,
+   "db_ms": 164.3,
+   "wall_ms": 170,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/core/custom-fields/by-table/apps_kuaizhizao_sales_orders?is_active=true": {
+   "n_sql": 6,
+   "db_ms": 216.6,
+   "wall_ms": 224,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/apps/kuaizhizao/sales-orders?skip=0&limit=20&order_by=-created_at&include_items=true&list_scope=all": {
+   "n_sql": 79,
+   "db_ms": 9291.0,
+   "wall_ms": 2375,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/apps/kuaizhizao/sales-orders/statistics?list_scope=all": {
+   "n_sql": 46,
+   "db_ms": 2632.6,
+   "wall_ms": 2664,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/apps/kuaizhizao/sales-orders/salesmen?list_scope=all": {
+   "n_sql": 9,
+   "db_ms": 1558.5,
+   "wall_ms": 1575,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/apps/kuaizhizao/quotations?skip=0&limit=20&order_by=-created_at&list_scope=all&include_items=true": {
+   "n_sql": 21,
+   "db_ms": 1011.5,
+   "wall_ms": 1054,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/apps/kuaizhizao/sales-deliveries?skip=0&limit=20&order_by=-created_at": {
+   "n_sql": 25,
+   "db_ms": 1367.7,
+   "wall_ms": 1411,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/apps/kuaizhizao/shipment-notices?skip=0&limit=20&order_by=-created_at&include_items=true": {
+   "n_sql": 18,
+   "db_ms": 936.0,
+   "wall_ms": 975,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/apps/kuaizhizao/purchase-orders?skip=0&limit=20&order_by=-created_at&include_items=true": {
+   "n_sql": 137,
+   "db_ms": 11141.9,
+   "wall_ms": 7548,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/apps/kuaizhizao/purchase-orders/statistics": {
+   "n_sql": 23,
+   "db_ms": 1431.1,
+   "wall_ms": 1453,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/apps/kuaizhizao/purchase-orders?limit=100": {
+   "n_sql": 388,
+   "db_ms": 30193.0,
+   "wall_ms": 24998,
+   "status": 504,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/apps/kuaizhizao/purchase-requisitions?skip=0&limit=20&order_by=-created_at&include_items=true": {
+   "n_sql": 31,
+   "db_ms": 1568.4,
+   "wall_ms": 1621,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/apps/kuaizhizao/receipt-notices?skip=0&limit=20&order_by=-created_at&include_items=true": {
+   "n_sql": 14,
+   "db_ms": 720.4,
+   "wall_ms": 759,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/apps/kuaizhizao/purchase-receipts?skip=0&limit=20&order_by=-created_at": {
+   "n_sql": 46,
+   "db_ms": 1945.9,
+   "wall_ms": 2001,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/apps/kuaizhizao/work-orders?skip=0&limit=20&include_readiness=false&include_scores=false": {
+   "n_sql": 75,
+   "db_ms": 2666.4,
+   "wall_ms": 2745,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/apps/kuaizhizao/work-orders/statistics": {
+   "n_sql": 29,
+   "db_ms": 2141.3,
+   "wall_ms": 2166,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/apps/kuaizhizao/work-orders/execution-config": {
+   "n_sql": 18,
+   "db_ms": 779.1,
+   "wall_ms": 799,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/apps/kuaizhizao/reporting?skip=0&limit=20&order_by=-created_at": {
+   "n_sql": 16,
+   "db_ms": 833.4,
+   "wall_ms": 855,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/apps/kuaizhizao/reporting/overview-statistics": {
+   "n_sql": 17,
+   "db_ms": 2808.8,
+   "wall_ms": 2827,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/apps/kuaizhizao/reports/inventory/material-balances?current=1&page_size=20&include_zero_stock=true": {
+   "n_sql": 29,
+   "db_ms": 3628.4,
+   "wall_ms": 3706,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/apps/kuaizhizao/reports/inventory/material-balances/summary?include_zero_stock=true": {
+   "n_sql": 29,
+   "db_ms": 2370.0,
+   "wall_ms": 2450,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/apps/master-data/warehouse/warehouses?limit=1000&is_active=true": {
+   "n_sql": 10,
+   "db_ms": 528.2,
+   "wall_ms": 544,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/apps/master-data/materials?skip=0&limit=20&sortBy=created_at&sortOrder=desc&treeView=true": {
+   "n_sql": 21,
+   "db_ms": 1484.8,
+   "wall_ms": 1455,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/apps/master-data/materials/units?skip=0&limit=500&is_active=true": {
+   "n_sql": 9,
+   "db_ms": 862.4,
+   "wall_ms": 880,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/apps/master-data/materials/groups/tree": {
+   "n_sql": 8,
+   "db_ms": 1471.5,
+   "wall_ms": 1490,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/apps/kuaizhizao/dashboard/sales-summary?is_active=true": {
+   "n_sql": 17,
+   "db_ms": 2046.0,
+   "wall_ms": 1106,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/apps/kuaizhizao/dashboard/todos?limit=8&module=sales": {
+   "n_sql": 83,
+   "db_ms": 7212.0,
+   "wall_ms": 5171,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/apps/kuaizhizao/dashboard/sales-top10?limit=10": {
+   "n_sql": 10,
+   "db_ms": 549.4,
+   "wall_ms": 662,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/apps/kuaizhizao/dashboard/menu-badge-counts": {
+   "n_sql": 313,
+   "db_ms": 16686.7,
+   "wall_ms": 7485,
+   "status": 200,
+   "source": "profile_results.json(四处点修后)"
+  },
+  "/core/print-templates?skip=0&limit=20": {
+   "n_sql": 9,
+   "db_ms": 2208.3,
+   "wall_ms": 2866,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/core/print-templates/categories": {
+   "n_sql": 19,
+   "db_ms": 1294.2,
+   "wall_ms": 1307,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/core/message-templates?skip=0&limit=20": {
+   "n_sql": 5,
+   "db_ms": 3043.2,
+   "wall_ms": 3055,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/core/code-rules?page=1&page_size=20": {
+   "n_sql": 4,
+   "db_ms": 5942.6,
+   "wall_ms": 5961,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/core/roles?page=1&page_size=20": {
+   "n_sql": 9,
+   "db_ms": 647.5,
+   "wall_ms": 664,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/core/operation-logs?page=1&page_size=20": {
+   "n_sql": 6,
+   "db_ms": 7128.9,
+   "wall_ms": 7142,
+   "status": 200,
+   "source": "profile_results_before.json"
+  },
+  "/core/login-logs?page=1&page_size=20": {
+   "n_sql": 7,
+   "db_ms": 2472.6,
+   "wall_ms": 2484,
+   "status": 200,
+   "source": "profile_results_before.json"
+  }
+ },
+ "menu_badge_sections_tenant_1_user_1": {
+  "work_orders": {
+   "granted": true,
+   "n_sql": 10,
+   "ms": 2209
+  },
+  "exceptions": {
+   "granted": true,
+   "n_sql": 3,
+   "ms": 64
+  },
+  "sales": {
+   "granted": true,
+   "n_sql": 7,
+   "ms": 214
+  },
+  "purchase": {
+   "granted": true,
+   "n_sql": 9,
+   "ms": 2068
+  },
+  "quality_inspection": {
+   "granted": true,
+   "n_sql": 8,
+   "ms": 247
+  },
+  "equipment_assets": {
+   "granted": true,
+   "n_sql": 3,
+   "ms": 68
+  },
+  "spare_part": {
+   "granted": true,
+   "n_sql": 2,
+   "ms": 61
+  },
+  "warehouse_docs": {
+   "granted": true,
+   "n_sql": 16,
+   "ms": 119
+  },
+  "warehouse_ops": {
+   "granted": true,
+   "n_sql": 10,
+   "ms": 94
+  },
+  "sales_docs": {
+   "granted": true,
+   "n_sql": 15,
+   "ms": 383
+  },
+  "misc_ops": {
+   "granted": true,
+   "n_sql": 141,
+   "ms": 8937
+  },
+  "finance": {
+   "granted": true,
+   "n_sql": 5,
+   "ms": 71
+  },
+  "extended": {
+   "granted": true,
+   "n_sql": 80,
+   "ms": 559
+  }
+ },
+ "menu_badge_total_sql": 309,
+ "db_health": {
+  "index_drift": {
+   "declared": 2818,
+   "missing": 411,
+   "unique_missing": 18,
+   "tables": 270
+  },
+  "shared_buffers": "128MB (default, 16384 x 8kB)",
+  "database_size_mb": 3959,
+  "big_tables_no_table_autovacuum": {
+   "core_operation_logs": "2132 MB",
+   "aerich": "1046 MB"
+  }
+ },
+ "tests_core": "41 failed / 819 passed / 7 skipped"
+}

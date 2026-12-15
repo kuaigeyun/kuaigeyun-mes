@@ -1,0 +1,1175 @@
+{
+  "generated_at": "2026-12-09T18:23:19",
+  "git_commit": "8d9232622",
+  "recommended_max": 200,
+  "files": {
+    "src/apps/funide_oa/plm/api/annual_lab_plans.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/bom_collaborations.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/changes.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/dashboard.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/engineering_changes.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/knowledge.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/lab_judgment_rules.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/funide_oa/plm/api/lab_requests.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/material_reviews.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/mold_sample_orders.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/phase2.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/product_firmwares.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/production_files.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/project_proposals.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/projects.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/prototype_build_sheets.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/rd_deliverables.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/sample_processes.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/funide_oa/plm/api/trial_flows.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/_mold_sheet_keyword.py": {
+      "unbounded": 1,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_equipment.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/haoligo/api/routes_equipment_acceptance_sheet.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_equipment_documents.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_equipment_reports.py": {
+      "unbounded": 1,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_equipment_status_adjustment.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_equipment_upkeep_complete_sheet.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_equipment_upkeep_sheet.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_finance_acceptance.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_finance_equipment_contract.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/haoligo/api/routes_finance_equipment_payable.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/haoligo/api/routes_finance_invoice.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/haoligo/api/routes_finance_payment.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/haoligo/api/routes_haier_iot.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_horizontal_injection_output.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_hr_leave.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_mold.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_mold_borrow_sheet.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_mold_maintenance_complete_sheet.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_mold_maintenance_sheet.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_mold_outsource_maintenance_complete_sheet.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_mold_outsource_maintenance_sheet.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/haoligo/api/routes_mold_reports.py": {
+      "unbounded": 1,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_mold_return_sheet.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_mold_trial_sheet.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_monthly_factory_ledger.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_notify_users.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_order_tracking.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_patrol.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_patrol_reports.py": {
+      "unbounded": 2,
+      "over_200": 0
+    },
+    "src/apps/haoligo/api/routes_quality.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/ind_foreign_trade/api/router.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/ind_mold/api/router.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/ind_relay/api/router.py": {
+      "unbounded": 0,
+      "over_200": 2
+    },
+    "src/apps/kuaiai/api/actions.py": {
+      "unbounded": 1,
+      "over_200": 0
+    },
+    "src/apps/kuaiai/api/documents.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiai/api/knowledge.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiai/api/training.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaicaiwu/api/bank_accounts.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaicaiwu/api/cost/cost_calculations.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaicaiwu/api/cost/cost_rules.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaicaiwu/api/cost/standard_costs.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaicaiwu/api/document_reconciliation.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaicaiwu/api/exchange_rates.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaicaiwu/api/finance/partner_statements.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaicaiwu/api/finance/payables.py": {
+      "unbounded": 1,
+      "over_200": 0
+    },
+    "src/apps/kuaicaiwu/api/finance/payment_refunds.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaicaiwu/api/finance/payments.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaicaiwu/api/finance/purchase_invoices.py": {
+      "unbounded": 1,
+      "over_200": 0
+    },
+    "src/apps/kuaicaiwu/api/finance/receipt_refunds.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaicaiwu/api/finance/receipts.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaicaiwu/api/finance/receivables.py": {
+      "unbounded": 1,
+      "over_200": 0
+    },
+    "src/apps/kuaicaiwu/api/finance/sales_invoices.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaicaiwu/api/finance_notes.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaicaiwu/api/finance_settlement.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaicaiwu/api/fixed_assets.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaicaiwu/api/gl.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaicaiwu/api/prepayments.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaicaiwu/api/tax.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiconnect/api/apis/apis.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiconnect/api/application_connections/application_connections.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiconnect/api/data_sources/data_sources.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiconnect/api/datasets/datasets.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiiot/api/alerts.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiiot/api/analytics.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiiot/api/connections.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaiiot/api/devices.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaiiot/api/edge_configs.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiiot/api/products.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaiiot/api/tags.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaioa/api/leave.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/annual_lab_plans.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/bom_collaborations.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/changes.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/dashboard.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/engineering_changes.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/knowledge.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/lab_judgment_rules.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaiplm/api/lab_requests.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/material_reviews.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/mold_sample_orders.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/phase2.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/product_firmwares.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/production_files.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/project_proposals.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/projects.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/prototype_build_sheets.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/rd_deliverables.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/sample_processes.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaiplm/api/trial_flows.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaireport/api/dashboard.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaireport/api/report.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaivision/api/agents.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaivision/api/cameras.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaivision/api/inspections.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaivision/api/models.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaivision/api/recipes.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaivision/api/reviews.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaivision/api/samples.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/after_sales/dispatch_orders.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/after_sales/repair_orders.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/after_sales/return_visits.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/after_sales/service_assets.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/after_sales/service_settlements.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/after_sales/spare_part_requisitions.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/after_sales_tickets/after_sales_tickets.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/customer_follow_ups/customer_follow_ups.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/customer_pool/customer_pool.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/dashboards/dashboards.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/delivery_follow_up/delivery_follow_up.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/delivery_issues/delivery_issues.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/delivery_node_reports/delivery_node_reports.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/delivery_notices/delivery_notices.py": {
+      "unbounded": 0,
+      "over_200": 2
+    },
+    "src/apps/kuaizhizao/api/delivery_process_templates/delivery_process_templates.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/delivery_projects/delivery_projects.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/delivery_reports/delivery_reports.py": {
+      "unbounded": 0,
+      "over_200": 3
+    },
+    "src/apps/kuaizhizao/api/delivery_schedules/delivery_schedules.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/demand_computations/demand_computations.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/demands/demands.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/document_push/document_push.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/equipment/equipment.py": {
+      "unbounded": 0,
+      "over_200": 6
+    },
+    "src/apps/kuaizhizao/api/equipment_faults/equipment_faults.py": {
+      "unbounded": 0,
+      "over_200": 2
+    },
+    "src/apps/kuaizhizao/api/equipment_inspections/spare_part_requisitions.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/equipment_inspections/spare_parts.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/equipment_ops/acceptances.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/equipment_ops/documents.py": {
+      "unbounded": 0,
+      "over_200": 4
+    },
+    "src/apps/kuaizhizao/api/equipment_ops/line_rebinds.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/equipment_ops/master_data.py": {
+      "unbounded": 0,
+      "over_200": 5
+    },
+    "src/apps/kuaizhizao/api/equipment_status/equipment_status.py": {
+      "unbounded": 0,
+      "over_200": 2
+    },
+    "src/apps/kuaizhizao/api/exceptions/exceptions.py": {
+      "unbounded": 0,
+      "over_200": 4
+    },
+    "src/apps/kuaizhizao/api/install_executions/install_executions.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/line_side_warehouses/line_side_warehouses.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/logistics/freight_bills.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/logistics/freight_orders.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/logistics/logistics_master.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/maintenance_plans/maintenance_plans.py": {
+      "unbounded": 0,
+      "over_200": 2
+    },
+    "src/apps/kuaizhizao/api/maintenance_reminders/maintenance_reminders.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/material_calls/material_calls.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/mold_ops/documents.py": {
+      "unbounded": 0,
+      "over_200": 7
+    },
+    "src/apps/kuaizhizao/api/mold_ops/master_data.py": {
+      "unbounded": 0,
+      "over_200": 4
+    },
+    "src/apps/kuaizhizao/api/mold_ops/reports.py": {
+      "unbounded": 0,
+      "over_200": 4
+    },
+    "src/apps/kuaizhizao/api/molds/molds.py": {
+      "unbounded": 0,
+      "over_200": 4
+    },
+    "src/apps/kuaizhizao/api/other_expense_applications/other_expense_applications.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/other_expenses/other_expenses.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/other_incomes/other_incomes.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/payment_applications/payment_applications.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/production_inbound_notices/production_inbound_notices.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/productions/coordination_board_api.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/productions/document_relations_legacy.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/productions/drawing_balloon_sheets.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/productions/outsource_receipt_api.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/productions/outsource_settlement_api.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/productions/production_daily.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/productions/productions.py": {
+      "unbounded": 0,
+      "over_200": 11
+    },
+    "src/apps/kuaizhizao/api/productions/quality_complaint_batch_months.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/productions/quality_complaints.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/productions/quality_execution.py": {
+      "unbounded": 0,
+      "over_200": 5
+    },
+    "src/apps/kuaizhizao/api/productions/quality_fai.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/productions/quality_improvement.py": {
+      "unbounded": 0,
+      "over_200": 5
+    },
+    "src/apps/kuaizhizao/api/productions/quality_management.py": {
+      "unbounded": 0,
+      "over_200": 4
+    },
+    "src/apps/kuaizhizao/api/productions/quality_qms.py": {
+      "unbounded": 0,
+      "over_200": 12
+    },
+    "src/apps/kuaizhizao/api/productions/reporting.py": {
+      "unbounded": 0,
+      "over_200": 3
+    },
+    "src/apps/kuaizhizao/api/productions/rework_position_plan_templates.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/productions/supplier_evaluations.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/productions/warehouse_execution.py": {
+      "unbounded": 1,
+      "over_200": 18
+    },
+    "src/apps/kuaizhizao/api/productions/work_orders.py": {
+      "unbounded": 0,
+      "over_200": 5
+    },
+    "src/apps/kuaizhizao/api/purchase_arrival/purchase_arrival.py": {
+      "unbounded": 0,
+      "over_200": 2
+    },
+    "src/apps/kuaizhizao/api/purchase_demand_parties/purchase_demand_parties.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/purchase_inquiries/purchase_inquiries.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/purchase_order_changes/purchase_order_changes.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/purchase_requisitions/purchase_requisitions.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/purchases/purchases.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/quotations/quotations.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/receipt_notices/receipt_notices.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/reports/reports.py": {
+      "unbounded": 13,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/routes_mobile.py": {
+      "unbounded": 2,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/sales_contracts/sales_contract_terms.py": {
+      "unbounded": 0,
+      "over_200": 2
+    },
+    "src/apps/kuaizhizao/api/sales_contracts/sales_contracts.py": {
+      "unbounded": 0,
+      "over_200": 2
+    },
+    "src/apps/kuaizhizao/api/sales_opportunities/sales_opportunities.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/sales_order_changes/sales_order_changes.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/sales_orders/sales_orders.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/sales_reviews/sales_reviews.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/scheduling_configs/scheduling_configs.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/api/shipment_notices/shipment_notices.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/api/tool_ops/documents.py": {
+      "unbounded": 0,
+      "over_200": 9
+    },
+    "src/apps/kuaizhizao/api/tool_ops/master_data.py": {
+      "unbounded": 0,
+      "over_200": 4
+    },
+    "src/apps/kuaizhizao/api/tool_ops/reports.py": {
+      "unbounded": 0,
+      "over_200": 4
+    },
+    "src/apps/kuaizhizao/api/tools/tools.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/finance/api/bank_accounts.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/finance/api/cost/cost_calculations.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/finance/api/cost/cost_rules.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/finance/api/cost/standard_costs.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/finance/api/document_reconciliation.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/finance/api/exchange_rates.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/finance/api/finance/fund_transfers.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/finance/api/finance/partner_statements.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/finance/api/finance/payables.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/finance/api/finance/payment_refunds.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/finance/api/finance/payments.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/finance/api/finance/purchase_invoices.py": {
+      "unbounded": 1,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/finance/api/finance/receipt_refunds.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/finance/api/finance/receipts.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/finance/api/finance/receivables.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/finance/api/finance/sales_invoices.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/finance/api/finance_notes.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/finance/api/finance_settlement.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/finance/api/fixed_assets.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/kuaizhizao/finance/api/gl.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/finance/api/prepayments.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/kuaizhizao/finance/api/tax.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/master_data/api/batch_serial_rules.py": {
+      "unbounded": 0,
+      "over_200": 2
+    },
+    "src/apps/master_data/api/drawing_distributions.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/master_data/api/drawing_loans.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/master_data/api/drawings.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/master_data/api/factory.py": {
+      "unbounded": 0,
+      "over_200": 6
+    },
+    "src/apps/master_data/api/material.py": {
+      "unbounded": 0,
+      "over_200": 4
+    },
+    "src/apps/master_data/api/material_market_prices.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/master_data/api/partner_price_book.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/master_data/api/performance.py": {
+      "unbounded": 0,
+      "over_200": 11
+    },
+    "src/apps/master_data/api/process.py": {
+      "unbounded": 0,
+      "over_200": 5
+    },
+    "src/apps/master_data/api/product.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/apps/master_data/api/supply_chain.py": {
+      "unbounded": 0,
+      "over_200": 2
+    },
+    "src/apps/master_data/api/sync_run_history.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/apps/master_data/api/units.py": {
+      "unbounded": 0,
+      "over_200": 2
+    },
+    "src/apps/master_data/api/warehouse.py": {
+      "unbounded": 0,
+      "over_200": 3
+    },
+    "src/core/api/ai/router.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/core/api/apis/apis.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/core/api/application_connections/application_connections.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/core/api/application_dedicated_bindings/application_dedicated_bindings.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/core/api/applications/applications.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/approval_processes/approval_histories.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/approval_processes/approval_instances.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/approval_processes/approval_processes.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/code_rules/code_rules.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/custom_fields/custom_fields.py": {
+      "unbounded": 0,
+      "over_200": 3
+    },
+    "src/core/api/data_backups/data_backups.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/data_dictionaries/data_dictionaries.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/data_sources/data_sources.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/core/api/datasets/datasets.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/core/api/deps/service_helpers.py": {
+      "unbounded": 1,
+      "over_200": 0
+    },
+    "src/core/api/document_time_rewrite/document_time_rewrite.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/files/files.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/im/im.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/core/api/integration_configs/integration_configs.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/invitation_codes/invitation_codes.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/languages/languages.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/login_logs/login_logs.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/core/api/menus/menus.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/messages/message_configs.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/messages/message_templates.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/messages/messages.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/operation_logs/operation_logs.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/core/api/performance/performance.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/core/api/permissions/permissions.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/positions/positions.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/core/api/print_devices/print_devices.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/print_templates/print_templates.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/reference/display.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/core/api/reports/report_templates.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/roles/roles.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/core/api/scheduled_tasks/scheduled_tasks.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/scripts/scripts.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/site_settings/site_settings.py": {
+      "unbounded": 1,
+      "over_200": 0
+    },
+    "src/core/api/system_parameters/system_parameters.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/user_messages/user_messages.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/core/api/user_tasks/user_tasks.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/core/api/users/users.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/core/api/variant_attributes/variant_attributes.py": {
+      "unbounded": 0,
+      "over_200": 1
+    },
+    "src/infra/api/client_releases/client_releases.py": {
+      "unbounded": 2,
+      "over_200": 0
+    },
+    "src/infra/api/packages/packages.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/infra/api/sensitive_word_blacklist/sensitive_word_blacklist.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/infra/api/tenants/public.py": {
+      "unbounded": 0,
+      "over_200": 0
+    },
+    "src/infra/api/tenants/tenants.py": {
+      "unbounded": 0,
+      "over_200": 0
+    }
+  }
+}

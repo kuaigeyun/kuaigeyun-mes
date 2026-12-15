@@ -1,0 +1,360 @@
+/* 角色权限页：左侧树 + 中间权限 + 右侧用户（三栏首行容器同高） */
+
+.roles-permissions-page {
+  --roles-column-header-primary-height: 48px;
+  --roles-column-header-secondary-height: 48px;
+
+  .roles-permissions-column-header-row {
+    flex-shrink: 0;
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--ant-color-border);
+  }
+
+  .roles-permissions-column-header-row--primary {
+    height: var(--roles-column-header-primary-height);
+    min-height: var(--roles-column-header-primary-height);
+    max-height: var(--roles-column-header-primary-height);
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  .roles-permissions-column-header-row--secondary {
+    min-height: var(--roles-column-header-secondary-height);
+    display: flex;
+    align-items: center;
+  }
+
+  .roles-permissions-column-header-row--left {
+    &.roles-permissions-column-header-row--primary,
+    &.roles-permissions-column-header-row--secondary {
+      padding: 0 8px;
+      background: var(--ant-color-fill-alter, #fafafa);
+    }
+  }
+
+  .roles-permissions-column-header-row--center {
+    &.roles-permissions-column-header-row--primary {
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 16px;
+      background: var(--ant-color-bg-container);
+    }
+
+    &.roles-permissions-column-header-row--secondary {
+      padding: 0 16px;
+      background: var(--ant-color-bg-container);
+      border-bottom-color: var(--ant-color-border-secondary, rgba(0, 0, 0, 0.06));
+
+      .ant-tabs {
+        width: 100%;
+        margin-bottom: 0;
+      }
+
+      .ant-tabs-nav {
+        margin-bottom: 0 !important;
+      }
+    }
+  }
+
+  .roles-permissions-column-header-row--right {
+    &.roles-permissions-column-header-row--primary {
+      padding: 0 16px;
+      background: var(--ant-color-bg-container);
+    }
+
+    &.roles-permissions-column-header-row--secondary {
+      padding: 0 16px;
+      background: var(--ant-color-bg-container);
+    }
+
+    &.roles-permissions-column-header-row--empty {
+      border-bottom: none;
+    }
+  }
+
+  .roles-permissions-center-toolbar {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    overflow: hidden;
+  }
+
+  .roles-permissions-center-toolbar__meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  .roles-permissions-center-toolbar__role-name {
+    font-size: 16px;
+    font-weight: 600;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .roles-permissions-center-toolbar__actions {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .roles-permissions-center-toolbar.is-icon-only {
+    .roles-permissions-toolbar-btn-label {
+      display: none;
+    }
+
+    .ant-btn {
+      width: var(--ant-control-height, 32px);
+      padding-inline: 0;
+    }
+  }
+
+  .roles-permissions-tree.ant-tree .ant-tree-switcher,
+  .roles-permissions-tree.ant-tree .ant-tree-switcher-leaf-line {
+    display: none !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .roles-permissions-tree.ant-tree .ant-tree-iconEle {
+    display: none !important;
+    width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .roles-permissions-tree.ant-tree .ant-tree-treenode {
+    padding: 0;
+    align-items: center;
+    border-bottom: 1px solid var(--ant-color-split, rgba(5, 5, 5, 0.06));
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  .roles-permissions-tree.ant-tree .ant-tree-list-holder-inner {
+    padding: 4px 8px 8px;
+  }
+
+  .roles-permissions-tree.ant-tree .ant-tree-node-content-wrapper {
+    padding: 8px 10px !important;
+    min-height: 40px;
+    align-items: center;
+    border-radius: var(--ant-border-radius, 6px);
+    margin: 2px 0;
+    overflow: hidden;
+    max-width: 100%;
+  }
+
+  .roles-permissions-tree.ant-tree .ant-tree-node-content-wrapper:hover {
+    background: var(--ant-color-fill-tertiary);
+  }
+
+  .roles-permissions-tree.ant-tree .ant-tree-title {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .role-tree-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .role-tree-row__label {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+  }
+
+  .role-tree-row__icon {
+    flex-shrink: 0;
+  }
+
+  .role-tree-row__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .role-tree-row__tags {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .role-tree-row__domain {
+    flex-shrink: 0;
+    margin-inline-start: auto;
+    margin-inline-end: 0;
+  }
+
+  .role-tree-row__actions {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    opacity: 1;
+  }
+
+  .roles-permissions-grant-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .roles-permissions-grant-spin.ant-spin {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .roles-permissions-grant-spin-container.ant-spin-container {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .roles-permissions-grant-layer {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .roles-permissions-grant-ops {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 24px 12px;
+    background: var(--ant-color-bg-container);
+    border-bottom: 1px solid var(--ant-color-border-secondary, rgba(0, 0, 0, 0.06));
+  }
+
+  .roles-permissions-grant-hint {
+    color: var(--ant-color-text-secondary);
+    font-size: 12px;
+  }
+
+  .roles-permissions-grant-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 12px 24px 16px;
+  }
+
+  .roles-permissions-text-actions {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+
+    .ant-typography {
+      font-size: 14px;
+      white-space: nowrap;
+    }
+  }
+
+  .roles-permissions-field-name {
+    flex-shrink: 0;
+    width: 160px;
+    text-align: right;
+  }
+
+  .roles-permissions-data-scope-result {
+    flex-shrink: 0;
+    display: flex;
+    justify-content: flex-end;
+    min-width: 72px;
+  }
+
+  .roles-permissions-users-panel {
+    .roles-permissions-users-panel-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .roles-permissions-users-list-body {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+    }
+  }
+}
+
+.permission-tree-horizontal .ant-tree-iconEle + span,
+.permission-tree-horizontal .ant-tree-title {
+  white-space: nowrap;
+}
+
+.permission-tree-horizontal .ant-tree-node-content-wrapper {
+  white-space: nowrap;
+}
+
+.permission-tree-horizontal .permission-menu-title-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: top;
+}
+
+.permission-tree-horizontal .permission-menu-title-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+}
+
+.permission-tree-horizontal .permission-node-select-all.ant-btn {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 20px;
+  border-radius: 4px;
+}
+
+.permission-tree-horizontal .permission-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 4px;
+}
+
+.permission-tree-horizontal .permission-action-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}

@@ -1,0 +1,277 @@
+/*
+ * UniTabDetail 样式：基本信息字段表 / 印章 / 人员条 / 右栏评论。
+ * 标签页滚动与明细吸顶表的规则（.document-detail-page-*）在 global.less，与页面壳共用。
+ */
+
+/* 基本信息：容器带定位，印章盖在右上角 */
+.uni-tab-detail-basic {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.uni-tab-detail-basic-table.ant-descriptions-bordered .ant-descriptions-view {
+  border-color: var(--ant-color-border-secondary, #f0f0f0);
+}
+
+.uni-tab-detail-basic-table.ant-descriptions-bordered .ant-descriptions-view > table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.uni-tab-detail-basic-table.ant-descriptions-bordered .ant-descriptions-item-label,
+.uni-tab-detail-basic-table.ant-descriptions-bordered .ant-descriptions-item-content {
+  padding: 6px 12px !important;
+  border-color: var(--ant-color-border-secondary, #f0f0f0);
+}
+
+.uni-tab-detail-basic-table.ant-descriptions-bordered .ant-descriptions-item-label {
+  background: var(--ant-color-fill-alter, #fafafa);
+  color: var(--ant-color-text);
+  font-weight: 400;
+}
+
+/* 明细区块：紧跟在基本信息字段表下面；表名标题栏由明细表自己的 .ant-table-title 出 */
+.uni-tab-detail-lines {
+  margin-top: 16px;
+}
+
+.uni-tab-detail-stamps {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.uni-tab-detail-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 116px;
+  height: 54px;
+  box-sizing: border-box;
+  padding: 0 2px;
+  border: 3px solid currentColor;
+  border-radius: 0;
+  outline: 1px solid currentColor;
+  outline-offset: -6px;
+  background: transparent;
+  font-family: '宋体', SimSun, 'Songti SC', serif;
+  user-select: none;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='116' height='54'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.35' numOctaves='1' seed='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 28 -8'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='116' height='54'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.35' numOctaves='1' seed='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 28 -8'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mask-size: 100% 100%;
+}
+
+.uni-tab-detail-stamp-title,
+.uni-tab-detail-stamp-detail {
+  max-width: 104px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transform: scaleX(0.8);
+  transform-origin: center;
+}
+
+.uni-tab-detail-stamp--wide {
+  width: 168px;
+}
+
+.uni-tab-detail-stamp--wide .uni-tab-detail-stamp-title {
+  max-width: 152px;
+  font-size: 24px;
+}
+
+.uni-tab-detail-stamp-title {
+  max-width: none;
+  overflow: visible;
+  font-size: 28px;
+}
+
+.uni-tab-detail-stamp-detail {
+  margin-top: 1px;
+  font-size: 16px;
+}
+
+/* 底部人员条：组名在左，人员紧排 */
+.uni-tab-detail-people {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+}
+
+.uni-tab-detail-people-title {
+  color: var(--ant-color-text-secondary);
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.uni-tab-detail-people .ant-descriptions-item {
+  padding-bottom: 4px !important;
+}
+
+.uni-tab-detail-people .ant-descriptions-row:last-child .ant-descriptions-item {
+  padding-bottom: 0 !important;
+}
+
+/* 右栏评论 */
+.document-detail-page-layout .uni-tab-detail-comment-panel {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.document-detail-page-layout .uni-tab-detail-comment-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scrollbar-width: none;
+}
+
+.document-detail-page-layout .uni-tab-detail-comment-list::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.document-detail-page-layout .uni-tab-detail-comment-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.document-detail-page-layout .uni-tab-detail-comment-author {
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.document-detail-page-layout .uni-tab-detail-comment-time {
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+  line-height: 22px;
+}
+
+.document-detail-page-layout .uni-tab-detail-comment-delete {
+  margin-left: auto;
+  height: 22px;
+  padding: 0;
+}
+
+.document-detail-page-layout .uni-tab-detail-comment-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.6;
+}
+
+.document-detail-page-layout .uni-tab-detail-comment-composer {
+  flex-shrink: 0;
+  position: relative;
+  border: 1px solid var(--ant-color-text-quaternary);
+  border-radius: var(--ant-border-radius);
+  background: var(--ant-color-fill-quaternary);
+  padding: 8px 44px 8px 14px;
+}
+
+.document-detail-page-layout .uni-tab-detail-comment-composer:focus-within {
+  border-color: var(--ant-color-primary);
+  box-shadow: 0 0 0 2px var(--ant-color-primary-bg);
+}
+
+.document-detail-page-layout .uni-tab-detail-comment-composer .uni-tab-detail-comment-mentions.ant-mentions {
+  width: 100%;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.document-detail-page-layout .uni-tab-detail-comment-composer .ant-mentions textarea {
+  padding: 4px 0;
+  resize: none;
+  background: transparent;
+}
+
+.document-detail-page-layout .uni-tab-detail-comment-send.ant-btn {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+}
+
+/* 业财链条：分区标题栏下面一条五环节概览，标题栏不带下边框，这里补齐边框接上 */
+.uni-tab-detail-fund-chain-steps {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--ant-color-border);
+}
+
+.uni-tab-detail-fund-chain-step {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius, 4px);
+  background: var(--ant-color-bg-container);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 打开链条的那张单据所在的环节 */
+.uni-tab-detail-fund-chain-step-anchor {
+  border-color: var(--ant-color-primary);
+  background: var(--ant-color-primary-bg);
+  color: var(--ant-color-primary);
+}
+
+/* 还没有单据的环节 */
+.uni-tab-detail-fund-chain-step-empty {
+  border-style: dashed;
+  background: var(--ant-color-fill-quaternary);
+}
+
+.uni-tab-detail-fund-chain-step-arrow {
+  flex: 0 0 auto;
+  align-self: center;
+  color: var(--ant-color-text-tertiary);
+}
+
+/* 环节没有单据（或没有查看权限）：标题栏下面不出表格，正文是空状态；外框与明细表一致，上边由标题栏收口 */
+.uni-tab-detail-fund-chain-step-empty-body {
+  padding: 8px 16px;
+  border: 1px solid var(--ant-color-border);
+  border-top: none;
+  text-align: center;
+
+  /* 空状态上下各留 8px：几个环节同时没有单据时，不比有单据的表格高出一大截 */
+  .ant-empty {
+    margin-block: 8px;
+  }
+
+  .ant-typography {
+    display: block;
+    padding-block: 8px;
+  }
+}

@@ -1,0 +1,256 @@
+{
+  "_comment": "查询数预算，单位是「每个请求的驱动层 SQL 条数」，用 python scripts/perf/req_profile.py --check 校验。defaults=按类别的默认预算（新接口必须满足）+ 硬上限 + 棘轮抖动余量；routes=逐接口预算（显式声明，严格判定）；legacy_over_hard_max=超过硬上限的存量例外（治理未达标，钉在实测值、连同抖动余量不许再涨）；baseline=棘轮基线（存量接口不得比基线更差，只报告不阻断）。基线与例外都只降不升。",
+  "defaults": {
+    "simple": 8,
+    "list": 20,
+    "stats": 30,
+    "hard_max": 60,
+    "ratchet_tolerance": 3
+  },
+  "routes": {
+    "/health": 0,
+    "/auth/me": 5
+  },
+  "legacy_over_hard_max": {
+    "/apps/kuaizhizao/dashboard/todos?limit=8&module=sales": 63,
+    "/apps/kuaizhizao/purchase-orders?skip=0&limit=20&order_by=-created_at&include_items=true": 72,
+    "/apps/kuaizhizao/sales-orders?skip=0&limit=20&order_by=-created_at&include_items=true&list_scope=all": 69
+  },
+  "baseline": {
+    "/apps/kuaizhizao/dashboard/menu-badge-counts": {
+      "n_sql": 59,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/dashboard/sales-summary?is_active=true": {
+      "n_sql": 16,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/dashboard/sales-top10?limit=10": {
+      "n_sql": 9,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/purchase-orders/statistics": {
+      "n_sql": 10,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/purchase-receipts?skip=0&limit=20&order_by=-created_at": {
+      "n_sql": 37,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/purchase-requisitions?skip=0&limit=20&order_by=-created_at&include_items=true": {
+      "n_sql": 22,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/quotations?skip=0&limit=20&order_by=-created_at&list_scope=all&include_items=true": {
+      "n_sql": 15,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/receipt-notices?skip=0&limit=20&order_by=-created_at&include_items=true": {
+      "n_sql": 11,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/reporting/overview-statistics": {
+      "n_sql": 13,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/reporting?skip=0&limit=20&order_by=-created_at": {
+      "n_sql": 13,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/reports/inventory/material-balances/summary?include_zero_stock=true": {
+      "n_sql": 17,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/reports/inventory/material-balances?current=1&page_size=20&include_zero_stock=true": {
+      "n_sql": 20,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/sales-deliveries?skip=0&limit=20&order_by=-created_at": {
+      "n_sql": 21,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/sales-orders/salesmen?list_scope=all": {
+      "n_sql": 6,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/sales-orders/statistics?list_scope=all": {
+      "n_sql": 8,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/shipment-notices?skip=0&limit=20&order_by=-created_at&include_items=true": {
+      "n_sql": 17,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/work-orders/execution-config": {
+      "n_sql": 4,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/work-orders/statistics": {
+      "n_sql": 4,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/work-orders?skip=0&limit=20&include_readiness=false&include_scores=false&include_operation_steps=true&include_downstream_push_progress=true&order_by=-code": {
+      "n_sql": 30,
+      "at": "2026-12-10",
+      "commit": "5004458cd"
+    },
+    "/apps/master-data/materials/groups/tree": {
+      "n_sql": 5,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/master-data/materials/units?skip=0&limit=500&is_active=true": {
+      "n_sql": 5,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/master-data/materials?skip=0&limit=20&sortBy=created_at&sortOrder=desc&treeView=true": {
+      "n_sql": 19,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/master-data/warehouse/warehouses?limit=1000&is_active=true": {
+      "n_sql": 7,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/applications/installed?is_active=true": {
+      "n_sql": 5,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/code-rules?page=1&page_size=20": {
+      "n_sql": 3,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/custom-fields/by-table/apps_kuaizhizao_sales_orders?is_active=true": {
+      "n_sql": 3,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/data-dictionaries/code/ORDER_TYPE": {
+      "n_sql": 13,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/departments/tree?is_active=true": {
+      "n_sql": 8,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/login-logs?page=1&page_size=20": {
+      "n_sql": 4,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/menus/backend-home": {
+      "n_sql": 3,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/menus/navigation-tree": {
+      "n_sql": 3,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/message-templates?skip=0&limit=20": {
+      "n_sql": 3,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/operation-logs?page=1&page_size=20": {
+      "n_sql": 5,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/permission-policies/me/field-masks": {
+      "n_sql": 10,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/print-templates/categories": {
+      "n_sql": 4,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/print-templates?skip=0&limit=20": {
+      "n_sql": 4,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/roles?page=1&page_size=20": {
+      "n_sql": 6,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/site-settings": {
+      "n_sql": 5,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/core/users?page=1&page_size=50&keyword=&is_active=true": {
+      "n_sql": 7,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/infra/business-config": {
+      "n_sql": 2,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/personal/im/conversations?page=1&page_size=50": {
+      "n_sql": 12,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/personal/user-messages/stats": {
+      "n_sql": 7,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/personal/user-preferences": {
+      "n_sql": 3,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/saved-searches?page_path=%2Fsystem%2Fprint-templates&include_shared=true": {
+      "n_sql": 4,
+      "at": "2026-12-04",
+      "commit": "bbf765f91"
+    },
+    "/apps/kuaizhizao/quality/pending-inspections?limit=20": {
+      "n_sql": 14,
+      "at": "2026-12-13",
+      "commit": "663dae8d3"
+    },
+    "/apps/kuaizhizao/quality/inspection-center-summary": {
+      "n_sql": 7,
+      "at": "2026-12-13",
+      "commit": "663dae8d3"
+    },
+    "/apps/kuaizhizao/quality-patrols/tasks?limit=20": {
+      "n_sql": 6,
+      "at": "2026-12-13",
+      "commit": "663dae8d3"
+    }
+  }
+}

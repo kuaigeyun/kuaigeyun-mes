@@ -1,0 +1,55 @@
+.login-logo-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+
+  .login-logo-mark-image,
+  .login-logo-mark-fallback {
+    display: block;
+    object-fit: contain;
+  }
+
+  .login-logo-mark-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 22px;
+  }
+}
+
+.login-logo-mark--square,
+.login-logo-mark--plate {
+  width: var(--login-logo-size, 48px);
+  height: var(--login-logo-size, 48px);
+}
+
+.login-logo-mark--square .login-logo-mark-image,
+.login-logo-mark--plate .login-logo-mark-image {
+  width: 100%;
+  height: 100%;
+}
+
+.login-logo-mark--original:not(.login-logo-mark--plate) {
+  height: var(--login-logo-size, 48px);
+  width: auto;
+  max-width: calc(var(--login-logo-size, 48px) * 4);
+  overflow: visible;
+
+  .login-logo-mark-image {
+    height: var(--login-logo-size, 48px);
+    width: auto;
+    max-width: calc(var(--login-logo-size, 48px) * 4);
+  }
+}
+
+.login-logo-mark--plate {
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  padding: 5px;
+}

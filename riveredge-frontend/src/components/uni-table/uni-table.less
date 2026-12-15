@@ -1,0 +1,1302 @@
+/**
+ * UniTable 布局唯一 CSS 控制面（与 uniTableLayoutEngine.ts 配对）
+ *
+ * 唯一入口：global.less `@import './components/uni-table/uni-table.less'`
+ * 禁止：index.tsx 再 import；global.less 再写 .uni-table-* scroll/gutter/fixed/table-layout；
+ * 禁止：scrollbar-gutter: stable；对 .ant-table-* 的 JS style.scrollbarGutter 赋值。
+ */
+
+.uni-table-container {
+  position: relative;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+/* 页签是 flex 列且 overflow-x:hidden。子项默认 min-width:auto 时，
+   表格按列最小内容撑开，右缘被页签裁掉，滚动口与表格同宽，不会出现横向滚动条。
+   从托盘到滚动口都限制在页签宽度内，列超出时只由滚动口 overflow-x:auto 滚动。 */
+.uni-table-container .uni-table-pro-table,
+.uni-table-container .ant-pro-card,
+.uni-table-container .ant-pro-card-body,
+.uni-table-container .ant-table-wrapper,
+.uni-table-container .ant-spin-nested-loading,
+.uni-table-container .ant-spin-container,
+.uni-table-container .ant-table,
+.uni-table-container .ant-table-container,
+.uni-table-container .ant-table-wrapper .ant-table-content,
+.uni-table-container .ant-table-wrapper .ant-table-body {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.uni-table-container.uni-table-mobile {
+  padding: 0 8px;
+}
+
+.uni-table-container.uni-table-fill-viewport {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  > div {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  [data-uni-table-body-pane] {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .uni-table-pro-table {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .uni-table-pro-table > .ant-pro-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .uni-table-pro-table .ant-pro-card-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .uni-table-pro-table .ant-pro-table-list-toolbar {
+    flex-shrink: 0;
+  }
+
+  .uni-table-pro-table .ant-spin-nested-loading,
+  .uni-table-pro-table .ant-spin-container {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .uni-table-pro-table .ant-spin-container > .ant-table-wrapper {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .uni-table-pro-table .ant-spin-container > .ant-table-pagination {
+    flex-shrink: 0;
+  }
+
+  /* 卡片/帮助等 alt 视图：与表体 scroll.y 同理，内容在托盘内纵滚 */
+  .uni-table-alt-view-shell {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .uni-table-alt-view-shell > .ant-pro-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .uni-table-alt-view-shell > .ant-pro-card > .ant-pro-card-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .uni-table-alt-view-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+}
+
+/* 卡片视图（非 fillViewport）：内容多高就多高，禁止撑满视口留白 */
+.uni-table-container .uni-table-card-view-body {
+  width: 100%;
+  min-height: 0;
+}
+
+/* 两栏右侧：fill-viewport + 卡片视图占满列高 */
+.two-column-layout-content > .uni-table-container.uni-table-fill-viewport {
+  flex: 1 !important;
+  min-height: 0 !important;
+  height: 100% !important;
+}
+
+/* 分页区：ProCard body 底内边距 + 分页 margin-bottom 叠加会致下留白偏大 */
+.uni-table-container:not(.uni-table-embedded) .uni-table-pro-table .ant-pro-card-body {
+  padding-block-end: 0;
+}
+
+/* 有分页时分页 margin-block 已留白；空表/加载中无分页时恢复卡片底内边距，避免表格外框贴托盘底边 */
+.uni-table-container:not(.uni-table-embedded).uni-table-empty .uni-table-pro-table .ant-pro-card-body,
+.uni-table-container:not(.uni-table-embedded).uni-table-request-in-flight .uni-table-pro-table .ant-pro-card-body {
+  padding-block-end: 16px;
+}
+
+/* 卡片/甘特等 alt 视图壳：托盘内须保留 16px 底留白（勿被上条清零） */
+.uni-table-container:not(.uni-table-embedded) .uni-table-alt-view-shell > .ant-pro-card > .ant-pro-card-body {
+  padding-block-end: 16px !important;
+}
+
+.uni-table-container .ant-table-wrapper .ant-table-pagination.ant-pagination {
+  margin-block: 16px;
+  margin-inline: 0;
+}
+
+.uni-table-container:not(.uni-table-embedded) .uni-table-pro-table.ant-pro-table > .ant-pro-card.ant-pro-card-border,
+.uni-table-container:not(.uni-table-embedded) .uni-table-alt-view-shell > .ant-pro-card.ant-pro-card-border {
+  border: 1px solid var(--ant-colorBorderSecondary, var(--ant-colorBorder)) !important;
+  border-radius: var(--ant-borderRadiusLG, var(--ant-borderRadius, 6px)) !important;
+  /* 禁止 overflow:hidden：会切断 antd sticky 固定列的 containing block */
+}
+
+.uni-table-container:not(.uni-table-embedded):not(.uni-table-report) .uni-table-pro-table .ant-table-container {
+  border: 1px solid var(--ant-colorBorderSecondary, var(--ant-colorBorder));
+  /* 禁止 overflow:hidden：会干扰 sticky 右固定列的 containing block，纵条插到滚动区与右固定列之间 */
+}
+
+/*
+ * 仅表格直角。托盘圆角只在上方 .ant-pro-card.ant-pro-card-border，禁止改那边。
+ * antd Table 会给 .ant-table / table / container / header / 首末 th 单独加圆角，必须一并清掉。
+ */
+.uni-table-container:not(.uni-table-embedded) .ant-table-wrapper {
+  .ant-table,
+  .ant-table table,
+  .ant-table-header,
+  .ant-table-title,
+  .ant-table-footer,
+  .ant-table-container,
+  .ant-table-container > .ant-table-content {
+    border-radius: 0 !important;
+  }
+
+  .ant-table-container,
+  .ant-table-header,
+  .ant-table-container > .ant-table-content {
+    border-start-start-radius: 0 !important;
+    border-start-end-radius: 0 !important;
+    border-end-start-radius: 0 !important;
+    border-end-end-radius: 0 !important;
+
+    &::before,
+    &::after {
+      border-start-start-radius: 0 !important;
+      border-start-end-radius: 0 !important;
+      border-end-start-radius: 0 !important;
+      border-end-end-radius: 0 !important;
+    }
+  }
+
+  .ant-table-thead > tr > th:first-child,
+  table > thead > tr:first-child > *:first-child {
+    border-start-start-radius: 0 !important;
+  }
+
+  .ant-table-thead > tr > th:last-child,
+  table > thead > tr:first-child > *:last-child {
+    border-start-end-radius: 0 !important;
+  }
+
+  .ant-table-summary > tr > *:first-child {
+    border-end-start-radius: 0 !important;
+  }
+
+  .ant-table-summary > tr > *:last-child {
+    border-end-end-radius: 0 !important;
+  }
+}
+
+/* 报表账表：高度随内容，不撑满视口；表体边框；圆角已由上条统一去掉 */
+.uni-table-container.uni-table-report:not(.uni-table-embedded):not(.uni-table-fill-viewport) {
+  flex: 0 1 auto;
+  height: auto;
+  width: 100%;
+
+  .uni-table-pro-table .ant-table-container {
+    border: 1px solid var(--ant-colorBorderSecondary, var(--ant-colorBorder));
+  }
+}
+
+.uni-table-container.uni-table-embedded .ant-pro-card {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+.uni-table-container.uni-table-embedded .ant-pro-card .ant-pro-card-body {
+  padding: 0 !important;
+}
+
+.uni-table-container.uni-table-embedded .uni-table-pro-table {
+  margin: 0 !important;
+}
+
+.uni-table-container.uni-table-embedded .ant-pro-table-list-toolbar-container {
+  padding-block: 0 8px !important;
+}
+
+.uni-table-container .ant-table-tbody > tr > td {
+  vertical-align: middle;
+  border-bottom-color: rgba(0, 0, 0, 0.12) !important;
+
+  /*
+   * 表体徽章：与单元格同一字号、同一中线。
+   * MarkerTag 默认是 antd Tag 的 12px，状态徽章是系统字号，同一行会一大一小。
+   * Space 包徽章时压掉行高，避免 strut 把中线顶偏。
+   */
+  .ant-tag.re-marker-tag,
+  .ant-tag.re-status-badge,
+  .ant-tag.uni-badge-style {
+    vertical-align: middle;
+    font-size: var(--ant-font-size, 14px) !important;
+    line-height: var(--ant-line-height, 1.5715) !important;
+  }
+
+  .ant-space {
+    vertical-align: middle;
+    line-height: 1;
+    align-items: center;
+  }
+
+  .ant-space-item {
+    display: inline-flex;
+    align-items: center;
+    line-height: 1;
+  }
+}
+
+/*
+ * rc-table 测宽行：th 内仍放表头文案供测宽（勿 visibility:hidden，否则 ResizeObserver
+ * 的 isVisible 门控会跳过测宽）。空表时若仍绘制，会与真正表头叠成「标题重复」。
+ */
+.uni-table-container .ant-table-tbody > tr.ant-table-measure-row {
+  height: 0 !important;
+  max-height: 0 !important;
+  line-height: 0 !important;
+  border: none !important;
+  pointer-events: none !important;
+}
+
+.uni-table-container .ant-table-tbody > tr.ant-table-measure-row > .ant-table-measure-cell {
+  height: 0 !important;
+  max-height: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  line-height: 0 !important;
+  overflow: hidden !important;
+  /* 覆盖 antd tbody>tr>th 的表头色/字重，避免测宽文案透出 */
+  color: transparent !important;
+  background: transparent !important;
+  font-weight: normal !important;
+}
+
+.uni-table-container .ant-table-tbody > tr.ant-table-measure-row .ant-table-measure-cell-content {
+  height: 0 !important;
+  max-height: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  color: transparent !important;
+  pointer-events: none !important;
+  white-space: nowrap !important;
+  /* 裁剪绘制，不改 layout，横向测宽仍可用文案 intrinsic width */
+  clip-path: inset(50%);
+}
+
+.uni-table-container .ant-table-tbody > tr > td:not(.uni-table-operation-cell):not(.uni-table-lifecycle-cell),
+.uni-table-container .ant-table-thead > tr > th:not(.uni-table-operation-cell):not(.uni-table-lifecycle-cell),
+.uni-table-container .ant-table-tbody > tr > td.uni-table-operation-cell,
+.uni-table-container .ant-table-thead > tr > th.uni-table-operation-cell,
+.uni-table-container .ant-table-tbody > tr > td.uni-table-lifecycle-cell,
+.uni-table-container .ant-table-thead > tr > th.uni-table-lifecycle-cell,
+.uni-table-container .uni-table-pro-table .ant-table-thead .ant-table-column-sorters,
+.uni-table-container .uni-table-pro-table .ant-table-thead .ant-table-column-title {
+  white-space: nowrap;
+}
+
+/* 表头标题用主题正文色（antd CSS 变量为 kebab-case；禁止 camelCase 回落成固定黑色） */
+.uni-table-container .ant-table-thead > tr > th,
+.uni-table-container .uni-table-pro-table .ant-table-thead .ant-table-column-title {
+  color: var(--ant-color-text);
+}
+
+/*
+ * 左固定末列 + ellipsis：rc-table 会把表头整格（含筛选漏斗）包进
+ * .ant-table-cell-content 并 overflow:hidden。隔壁未固定列没有这层，
+ * 漏斗不会被裁成一块底。只放开表头这层，表体仍裁长码。
+ */
+.uni-table-container .ant-table-wrapper .ant-table-thead > tr > th.ant-table-cell-ellipsis.ant-table-cell-fix-start-shadow > .ant-table-cell-content {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/*
+ * 结构不变式：table-layout:fixed 下单元格必须自己包住 nowrap 内容。
+ * 否则内容会溢出到滚动区，把 .ant-table-body/.ant-table-content 的 scrollWidth
+ * 撑得比 table 还宽；多出的滚动距离会把 sticky 固定列拖离右缘，并让
+ * scroll.y 的表头/表体双表结构错位。宽度真源见 utils/uniTableLayoutColumns.ts。
+ * 「更多」下拉与 Tooltip 走 portal，不受此裁剪影响。
+ */
+.uni-table-container .ant-table-tbody > tr > td:not(.uni-table-operation-cell):not(.ant-table-selection-column):not(.ant-table-row-expand-icon-cell):not(.ant-table-cell-fix-start-shadow):not(.ant-table-cell-fix-end-shadow),
+.uni-table-container .ant-table-thead > tr > th:not(.uni-table-operation-cell):not(.ant-table-selection-column):not(.ant-table-row-expand-icon-cell):not(.ant-table-cell-fix-start-shadow):not(.ant-table-cell-fix-end-shadow) {
+  overflow: hidden;
+}
+
+/* 固定列交界阴影画在单元格 ::after，伸出列外。格子不能裁它；文字仍由 .ant-table-cell-content 省略。 */
+.uni-table-container .ant-table-thead > tr > th.ant-table-cell-fix-start-shadow,
+.uni-table-container .ant-table-thead > tr > th.ant-table-cell-fix-end-shadow,
+.uni-table-container .ant-table-tbody > tr > td.ant-table-cell-fix-start-shadow,
+.uni-table-container .ant-table-tbody > tr > td.ant-table-cell-fix-end-shadow {
+  overflow: visible;
+}
+
+.uni-table-container .ant-table-wrapper .ant-table-cell-ellipsis .ant-table-cell-content {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 快捷复制：超宽只省略编号，复制图标留在行尾，不被单元格省略号裁掉。 */
+.uni-table-container .ant-table-cell-content:has(.uni-table-copyable) {
+  white-space: nowrap;
+  text-overflow: clip;
+}
+
+.uni-table-container .ant-table-tbody > tr > td.ant-table-cell-ellipsis:has(.uni-table-copyable),
+.uni-table-container .ant-table-tbody > tr > td.ant-table-cell-ellipsis:has(.ant-typography-copy:not(.ant-typography-copy-icon-only)) {
+  text-overflow: clip;
+}
+
+.uni-table-container .ant-table-tbody > tr > td .ant-typography:has(.ant-typography-copy):not(:has(.ant-typography-copy-icon-only)) {
+  display: inline-block;
+  position: relative;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding-inline-end: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.uni-table-container .ant-table-tbody > tr > td .ant-typography:has(.ant-typography-copy):not(:has(.ant-typography-copy-icon-only)) > .ant-typography-actions {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+  bottom: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.uni-table-container .ant-table-tbody > tr > td .ant-typography:has(.ant-typography-copy):not(:has(.ant-typography-copy-icon-only)) .ant-typography-copy {
+  margin-inline-start: 0;
+}
+
+/* 树形格左侧是缩进加 16px 展开钮和 8px 间距。100% 会把复制图标裁出格子。 */
+.uni-table-container .ant-table-tbody > tr > td.ant-table-cell-with-append > .ant-typography:has(.ant-typography-copy):not(:has(.ant-typography-copy-icon-only)),
+.uni-table-container .ant-table-wrapper .ant-table-cell-ellipsis.ant-table-cell-fix-start-shadow.ant-table-cell-with-append > .ant-table-cell-content:has(.ant-typography-copy:not(.ant-typography-copy-icon-only)),
+.uni-table-container .ant-table-wrapper .ant-table-cell-ellipsis.ant-table-cell-fix-start-shadow.ant-table-cell-with-append > .ant-table-cell-content:has(.uni-table-copyable) {
+  display: inline-block;
+  max-width: calc(100% - 24px);
+  vertical-align: middle;
+}
+
+.uni-table-container .ant-table-tbody > tr > td.ant-table-cell-with-append > .uni-table-copyable {
+  max-width: calc(100% - 24px);
+  vertical-align: middle;
+}
+
+.uni-table-container .ant-table-tbody > tr > td.ant-table-cell-with-append:has(> .indent-level-1) > .ant-typography:has(.ant-typography-copy):not(:has(.ant-typography-copy-icon-only)),
+.uni-table-container .ant-table-tbody > tr > td.ant-table-cell-with-append:has(> .indent-level-1) > .uni-table-copyable {
+  max-width: calc(100% - 40px);
+}
+
+.uni-table-container .ant-table-tbody > tr > td.ant-table-cell-with-append:has(> .indent-level-2) > .ant-typography:has(.ant-typography-copy):not(:has(.ant-typography-copy-icon-only)),
+.uni-table-container .ant-table-tbody > tr > td.ant-table-cell-with-append:has(> .indent-level-2) > .uni-table-copyable {
+  max-width: calc(100% - 56px);
+}
+
+.uni-table-container .uni-table-copyable {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: bottom;
+  column-gap: 4px;
+  white-space: nowrap;
+}
+
+.uni-table-container .uni-table-copyable-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uni-table-container .uni-table-copyable-icon.ant-typography {
+  flex: none;
+  width: auto !important;
+  margin: 0;
+  padding: 0 !important;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.uni-table-container .ant-table-tbody > tr > td.uni-table-operation-cell,
+.uni-table-container .ant-table-thead > tr > th.uni-table-operation-cell {
+  overflow: hidden;
+}
+
+/*
+ * 动作条固定为 max-content：宽度只由动作内容决定，不随所在列宽伸缩。
+ * UniTable 的列宽实测依赖这一点——否则列宽变化会改变测量值，测量将自反馈。
+ */
+.uni-table-container .ant-table-tbody > tr > td.uni-table-operation-cell .uni-table-operation-actions {
+  width: max-content;
+  flex: none;
+}
+
+/* 余量吸收列：不声明 width，table-layout:fixed 拉伸时只分给本列 */
+.uni-table-container .ant-table-thead > tr > th.uni-table-filler-cell,
+.uni-table-container .ant-table-tbody > tr > td.uni-table-filler-cell {
+  padding: 0;
+  min-width: 0;
+  max-width: none;
+  border-left: none;
+}
+
+.uni-table-container .ant-table-thead > tr > th.uni-table-filler-cell::before,
+.uni-table-container .ant-table-tbody > tr > td.uni-table-filler-cell::before {
+  display: none;
+}
+
+/* 勾选列：与 UNI_TABLE_SELECTION_COL_WIDTH (48px) 对齐，禁止被 table-layout:fixed 按比例拉伸 */
+.uni-table-container .ant-table-thead > tr > th.ant-table-selection-column,
+.uni-table-container .ant-table-tbody > tr > td.ant-table-selection-column {
+  width: 48px;
+  min-width: 48px;
+  max-width: 48px;
+  box-sizing: border-box;
+}
+
+/* 流程状态徽章列（审核/执行/付款）：SystemFixed 90px，与 uniTableLayoutColumns 真源一致 */
+.uni-table-container .ant-table-thead > tr > th.uni-table-flow-status-badge-cell,
+.uni-table-container .ant-table-tbody > tr > td.uni-table-flow-status-badge-cell,
+.uni-table-container .ant-table-thead > tr > th.uni-table-lifecycle-cell,
+.uni-table-container .ant-table-tbody > tr > td.uni-table-lifecycle-cell {
+  width: 90px;
+  min-width: 90px;
+  max-width: 90px;
+  box-sizing: border-box;
+}
+
+/*
+ * 徽章是 inline-block。单元格行高会留一条基线 strut，vertical-align:middle
+ * 相对这条基线对齐，盒子会比旁边的块级进度条高几个像素。
+ * 表体把 strut 压掉，徽章盒由单元格 vertical-align 居中，与进度条同一中线。
+ */
+.uni-table-container .ant-table-tbody > tr > td.uni-table-flow-status-badge-cell,
+.uni-table-container .ant-table-tbody > tr > td.uni-table-lifecycle-cell,
+.uni-table-container .ant-table-tbody > tr > td.uni-table-marker-badge-cell {
+  line-height: 0;
+}
+
+.uni-table-container .ant-table-tbody > tr > td.uni-table-flow-status-badge-cell .ant-tag,
+.uni-table-container .ant-table-tbody > tr > td.uni-table-lifecycle-cell .ant-tag,
+.uni-table-container .ant-table-tbody > tr > td.uni-table-marker-badge-cell .ant-tag {
+  line-height: var(--ant-line-height, 1.5715) !important;
+  vertical-align: top;
+}
+
+/*
+ * 没有徽章、只有占位「-」的徽章格（如未送审的单据）：省略号包裹层 .ant-table-cell-content 是块级且 overflow:hidden，
+ * 继承上面的行高 0 后高度为 0，会把「-」整行裁掉，整列看着是空的。这种格子恢复正常行高。
+ */
+.uni-table-container
+  .ant-table-tbody
+  > tr
+  > td.uni-table-flow-status-badge-cell:not(:has(.ant-tag))
+  .ant-table-cell-content {
+  line-height: var(--ant-line-height, 1.5715);
+}
+
+/* MarkerTag 窄列（启用/类型等）：与 lifecycle 同宽 90px，禁止被拉伸 */
+.uni-table-container .ant-table-thead > tr > th.uni-table-marker-badge-cell,
+.uni-table-container .ant-table-tbody > tr > td.uni-table-marker-badge-cell {
+  width: 90px;
+  min-width: 90px;
+  max-width: 90px;
+  box-sizing: border-box;
+}
+
+/*
+ * 堆叠主列：单元格与叠列根必须裁剪，避免左固定列或不带 primary-flex 的 keepWidth 列
+ * 把长客商名/单号画到邻列。主行、次行超出列宽用省略号；悬停 title 保留全文。
+ */
+.uni-table-container .ant-table-tbody > tr > td.uni-table-primary-flex-cell:not(.ant-table-cell-fix-start-shadow):not(.ant-table-cell-fix-end-shadow),
+.uni-table-container .ant-table-tbody > tr > td:has(.uni-table-stacked-primary-cell):not(.ant-table-cell-fix-start-shadow):not(.ant-table-cell-fix-end-shadow) {
+  overflow: hidden;
+}
+
+.uni-table-container .uni-table-stacked-primary-cell {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.uni-table-container .uni-table-stacked-primary-line,
+.uni-table-container .uni-table-stacked-secondary-line {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.uni-table-container .uni-table-stacked-primary-text,
+.uni-table-container .uni-table-stacked-secondary-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uni-table-container .uni-table-stacked-primary-text > span,
+.uni-table-container .uni-table-stacked-primary-text .ant-typography {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.uni-table-container .ant-table-tbody > tr > td.uni-table-primary-flex-cell .uni-table-stacked-identity {
+  min-width: 0;
+  flex: 1 1 auto;
+  max-width: 100%;
+}
+
+/* 功能区按钮：左右内边距 8px，按钮与按钮间距 8px */
+@uni-table-toolbar-action-padding-inline: 8px;
+@uni-table-toolbar-action-gap: 8px;
+
+.uni-table-toolbar-lucide {
+  display: block;
+}
+
+/* 列设置触发器铺满工具栏这一格；不要改 width/height 为 auto，否则点击会缩回图标本身 */
+.ant-pro-table-list-toolbar-setting-item > .uni-table-setting-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ant-control-height);
+  height: var(--ant-control-height);
+}
+
+/* 列设置浮层点击后直接出现。
+   组件库入场写在 .ant-zoom-big-enter.ant-zoom-big-enter-active（两段类名），
+   只写其中一段会被后注入的缩放动画盖掉，面板会晚约 0.2 秒才出现。 */
+.ant-pro-table-column-setting-overlay.ant-zoom-big-enter,
+.ant-pro-table-column-setting-overlay.ant-zoom-big-appear,
+.ant-pro-table-column-setting-overlay.ant-zoom-big-leave,
+.ant-pro-table-column-setting-overlay.ant-zoom-big-enter.ant-zoom-big-enter-active,
+.ant-pro-table-column-setting-overlay.ant-zoom-big-appear.ant-zoom-big-appear-active,
+.ant-pro-table-column-setting-overlay.ant-zoom-big-leave.ant-zoom-big-leave-active {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
+.uni-table-container .ant-pro-table-list-toolbar {
+  position: relative;
+  z-index: 3;
+
+  .ant-btn:not(.ant-btn-lg):not(.ant-btn-sm):not(.ant-btn-icon-only) {
+    padding-inline: @uni-table-toolbar-action-padding-inline !important;
+  }
+
+  .ant-btn-compact-item:not(.ant-btn-lg):not(.ant-btn-sm):not(.ant-btn-icon-only) {
+    padding-inline: @uni-table-toolbar-action-padding-inline !important;
+  }
+}
+
+.uni-table-container .uni-table-alt-view-toolbar {
+  .ant-btn:not(.ant-btn-lg):not(.ant-btn-sm):not(.ant-btn-icon-only) {
+    padding-inline: @uni-table-toolbar-action-padding-inline !important;
+  }
+}
+
+.uni-table-container.uni-table-has-list-toolbar .ant-pro-table-list-toolbar-container {
+  display: flex !important;
+  min-height: 32px;
+  flex-wrap: nowrap !important;
+  align-items: center;
+}
+
+.uni-table-container .ant-pro-table-list-toolbar-left,
+.uni-table-container .ant-pro-table-list-toolbar-right {
+  flex-wrap: nowrap !important;
+  white-space: nowrap;
+}
+
+.uni-table-container .ant-pro-table-list-toolbar-right {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 2;
+  background-color: var(--ant-color-bg-container);
+}
+
+.uni-table-container .ant-pro-table-list-toolbar-left {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.uni-table-list-toolbar-left-host {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.uni-table-list-toolbar-measure {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: @uni-table-toolbar-action-gap;
+  max-width: none;
+}
+
+.uni-table-list-toolbar-actions.ant-space {
+  min-width: 0;
+  max-width: 100%;
+  gap: @uni-table-toolbar-action-gap !important;
+}
+
+.uni-table-container .ant-pro-table-list-toolbar-right .ant-space {
+  flex-wrap: nowrap !important;
+  gap: @uni-table-toolbar-action-gap !important;
+}
+
+.uni-table-container .ant-pro-table-list-toolbar-right .uni-search-toolbar-right-host {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  max-width: min(360px, 42vw);
+}
+
+.uni-table-container .uni-table-data-actions.ant-space {
+  flex-wrap: nowrap !important;
+  gap: @uni-table-toolbar-action-gap !important;
+}
+
+/*
+ * UniTable 工具栏旁路纯文案（开关标签等）：字号跟 antd 控件 token，禁止裸 span 继承
+ * 页面/系统放大字体后比邻钮更大；垂直对齐由外层 Space align="center" 负责。
+ */
+.uni-table-toolbar-plain-label {
+  white-space: nowrap;
+  font-size: var(--ant-font-size);
+  line-height: var(--ant-line-height);
+  color: var(--ant-color-text);
+}
+
+.uni-table-toolbar-switch.ant-space {
+  height: 32px;
+}
+
+.uni-table-container .uni-table-alt-view-toolbar {
+  border-bottom: 1px solid var(--ant-colorBorderSecondary, var(--ant-colorBorder));
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+}
+
+.uni-table-container .ant-table-thead .ant-table-column-sorters-tooltip-target-sorter .ant-table-column-sorter {
+  margin-inline-start: 4px;
+}
+
+/* ===== natural-height：不纵向滚动，不预留 gutter ===== */
+.uni-table-container.uni-table-natural-height .ant-pro-table,
+.uni-table-container.uni-table-natural-height .ant-pro-card,
+.uni-table-container.uni-table-natural-height .ant-pro-card-body,
+.uni-table-container.uni-table-natural-height .ant-pro-table-container,
+.uni-table-container.uni-table-natural-height .ant-table-wrapper,
+.uni-table-container.uni-table-natural-height .ant-spin-nested-loading,
+.uni-table-container.uni-table-natural-height .ant-spin-container,
+.uni-table-container.uni-table-natural-height .ant-table,
+.uni-table-container.uni-table-natural-height .ant-table-container {
+  height: auto !important;
+  max-height: none !important;
+  flex: 0 1 auto !important;
+}
+
+.uni-table-container.uni-table-natural-height .ant-table-header,
+.uni-table-container.uni-table-natural-height .ant-table-content,
+.uni-table-container.uni-table-natural-height .ant-table-body,
+.uni-table-container.uni-table-natural-height .ant-table-body-inner,
+.uni-table-container.uni-table-natural-height .ant-table-fixed-left .ant-table-body-inner,
+.uni-table-container.uni-table-natural-height .ant-table-fixed-right .ant-table-body-inner,
+.uni-table-container.uni-table-natural-height .ant-table-fixed-left .ant-table-body-outer,
+.uni-table-container.uni-table-natural-height .ant-table-fixed-right .ant-table-body-outer {
+  overflow-y: hidden !important;
+  max-height: none !important;
+  scrollbar-gutter: auto !important;
+  flex: none !important;
+}
+
+.uni-table-container.uni-table-natural-height .ant-table-wrapper .ant-table-content::-webkit-scrollbar,
+.uni-table-container.uni-table-natural-height .ant-table-wrapper .ant-table-body::-webkit-scrollbar {
+  width: 0 !important;
+  display: none !important;
+}
+
+.uni-table-container.uni-table-natural-height .ant-table-wrapper .ant-table-content::-webkit-scrollbar:horizontal,
+.uni-table-container.uni-table-natural-height .ant-table-wrapper .ant-table-body::-webkit-scrollbar:horizontal {
+  height: 6px !important;
+  display: block !important;
+}
+
+.uni-table-container.uni-table-natural-height.uni-table-empty:not(.uni-table-empty-has-fixed) .ant-table-content,
+.uni-table-container.uni-table-natural-height.uni-table-empty:not(.uni-table-empty-has-fixed) .ant-table-body,
+.uni-table-container.uni-table-natural-height.uni-table-empty:not(.uni-table-empty-has-fixed) .ant-table-body-inner,
+.uni-table-container.uni-table-natural-height.uni-table-empty:not(.uni-table-empty-has-fixed) .ant-table-fixed-left .ant-table-body-inner,
+.uni-table-container.uni-table-natural-height.uni-table-empty:not(.uni-table-empty-has-fixed) .ant-table-fixed-right .ant-table-body-inner {
+  overflow-x: hidden !important;
+}
+
+/* 无固定列的空表：不需要假横滚。有固定列的空表已取消钉列但保留完整 scroll.x，须露出横滚条，否则列被挤扁表头叠字。 */
+.uni-table-container.uni-table-natural-height.uni-table-empty:not(.uni-table-empty-has-fixed) .ant-table-wrapper .ant-table-content::-webkit-scrollbar:horizontal,
+.uni-table-container.uni-table-natural-height.uni-table-empty:not(.uni-table-empty-has-fixed) .ant-table-wrapper .ant-table-body::-webkit-scrollbar:horizontal {
+  height: 0 !important;
+  display: none !important;
+}
+
+/* ===== scroll-y：仅主表体 overflow-y:scroll + rc-table cell-scrollbar =====
+ * 禁止再给 .ant-table-fixed-* 加纵滚：旧版 shadow 固定表会在「滚动区 | 纵条 | 右固定列」之间挤出第二条滚动条。
+ */
+.uni-table-container.uni-table-scroll-y-mode .ant-table > .ant-table-container > .ant-table-body {
+  overflow-y: scroll !important;
+}
+
+.uni-table-container.uni-table-scroll-y-mode .uni-table-pro-table.uni-table-scroll-y .ant-table-header {
+  overflow: hidden !important;
+  scrollbar-gutter: auto !important;
+}
+
+.uni-table-container.uni-table-scroll-y-mode .uni-table-pro-table.uni-table-scroll-y .ant-table-body,
+.uni-table-container.uni-table-scroll-y-mode .uni-table-pro-table.uni-table-scroll-y .ant-table-content,
+.uni-table-container.uni-table-scroll-y-mode .ant-table-wrapper .ant-table-header,
+.uni-table-container.uni-table-scroll-y-mode .ant-table-wrapper .ant-table-body,
+.uni-table-container.uni-table-scroll-y-mode .ant-table-wrapper .ant-table-content {
+  scrollbar-gutter: auto !important;
+}
+
+.uni-table-container.uni-table-scroll-y-mode .ant-table-wrapper .ant-table-body::-webkit-scrollbar,
+.uni-table-container.uni-table-scroll-y-mode .ant-table-wrapper .ant-table-content::-webkit-scrollbar {
+  display: block;
+}
+
+/* scroll-y：spin 容器纵向 flex，分页始终在表体滚动区外且不被挤压裁切 */
+.uni-table-container.uni-table-scroll-y-mode .ant-spin-nested-loading,
+.uni-table-container.uni-table-scroll-y-mode .ant-spin-container {
+  display: flex;
+  flex-direction: column;
+}
+
+.uni-table-container.uni-table-scroll-y-mode .ant-spin-container > .ant-table {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.uni-table-container.uni-table-scroll-y-mode .ant-spin-container > .ant-table-pagination {
+  flex-shrink: 0;
+}
+
+/* 空表/请求中禁止 flex 把 .ant-table 撑满 spin 区（否则大空槽 + 外框贴底，分页也常挤出视口） */
+.uni-table-container.uni-table-scroll-y-mode.uni-table-empty .ant-spin-container > .ant-table,
+.uni-table-container.uni-table-scroll-y-mode.uni-table-request-in-flight .ant-spin-container > .ant-table {
+  flex: 0 1 auto !important;
+  min-height: auto !important;
+}
+
+.uni-table-container.uni-table-scroll-y-mode.uni-table-empty .ant-spin-container,
+.uni-table-container.uni-table-scroll-y-mode.uni-table-request-in-flight .ant-spin-container {
+  flex: 0 1 auto !important;
+  min-height: auto !important;
+}
+
+.uni-table-container .uni-table-pro-table .ant-table-header table,
+.uni-table-container .uni-table-pro-table .ant-table-body table {
+  table-layout: fixed !important;
+}
+
+.uni-table-container .ant-table-tbody > tr > td.uni-table-operation-steps-cell {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 0;
+}
+
+.uni-table-container .ant-table-thead > tr > th.uni-table-operation-steps-cell {
+  overflow: hidden;
+  max-width: 0;
+}
+
+.uni-table-container .ant-table-tbody > tr > td.uni-table-operation-steps-cell .wo-ops-steps-strip {
+  margin-inline: auto;
+}
+
+/* 步骤轴左对齐（异常处理等：节点少、列宽有余量时不居中） */
+.uni-table-container .ant-table-tbody > tr > td.uni-table-operation-steps-cell.uni-table-operation-steps-cell-start .wo-ops-steps-strip {
+  margin-inline: 0;
+}
+
+/* 固定节点数（如 8D D1–D8+已关闭）：条带已按列宽预算，禁止单元格内横滚条 */
+.uni-table-container .ant-table-tbody > tr > td.uni-table-operation-steps-cell.uni-table-operation-steps-cell-fit {
+  overflow-x: hidden;
+}
+
+/* 固定列背景 / z-index / overflow 交给 antd 原生 sticky 单元格，禁止第二套叠层补丁 */
+
+/* 斑马纹（用户偏好 ui.table_zebra_stripe；ProTable / antd Table 无原生 striped） */
+.uni-table-container.uni-table-zebra {
+  /*
+   * 与 antd selection.js 一致：对 .ant-table-cell 设 background（非 td + background-color），
+   * 才能覆盖 .ant-table-cell-fix 的 tableBg，固定列与滚动区同色；禁止另写 fix-* 补丁。
+   */
+  .ant-table-wrapper .ant-table-tbody > tr:nth-child(even) > .ant-table-cell {
+    background: var(--ant-table-row-hover-bg, var(--ant-color-fill-alter, rgba(0, 0, 0, 0.02)));
+  }
+
+  .ant-table-wrapper .ant-table-tbody > tr > .ant-table-cell-row-hover {
+    background: var(--ant-table-row-hover-bg, var(--ant-color-fill-secondary, rgba(0, 0, 0, 0.04)));
+  }
+
+  .ant-table-wrapper .ant-table-tbody > tr.ant-table-row-selected > .ant-table-cell {
+    background: var(--ant-table-row-selected-bg, var(--ant-color-primary-bg, #e6f4ff));
+  }
+
+  .ant-table-wrapper .ant-table-tbody > tr.ant-table-row-selected > .ant-table-cell-row-hover {
+    background: var(--ant-table-row-selected-hover-bg, var(--ant-color-primary-bg-hover, #bae0ff));
+  }
+}
+
+/* 列展示 Popover：标题行仅「列展示」。
+   ProTable css-in-js 把标题锁在 height:32px（hash 类，特异性更高），
+   自定义功能会溢出盖住下面的「不固定」。这里必须放开高度。 */
+.ant-pro-table-column-setting-overlay .ant-pro-table-column-setting-title {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  height: auto !important;
+  min-height: 32px;
+  gap: 8px 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.ant-pro-table-column-setting-overlay .ant-pro-table-column-setting-title > .ant-checkbox-wrapper {
+  order: 1;
+  flex: 1 1 100%;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  margin-top: 2px;
+}
+
+/* ProTable 先渲染「列展示」再渲染 extra。用 order 把自定义功能放到上面，并占满一行。 */
+.ant-pro-table-column-setting-overlay .ant-pro-table-column-setting-title > .ant-space {
+  order: 0;
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin-inline-start: 0 !important;
+  display: flex !important;
+
+  > .ant-space-item {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
+.uni-table-column-setting-custom-block {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 6px;
+  background: #f7f8fa;
+}
+
+.uni-table-column-setting-custom-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.uni-table-column-setting-custom-title {
+  flex: 0 0 auto;
+  font-size: 12px;
+  line-height: 22px;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.uni-table-column-setting-custom-prefs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.uni-table-column-setting-custom-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-left: auto;
+  min-width: 0;
+}
+
+.ant-pro-table-column-setting-title .uni-table-column-setting-measure.ant-btn-link,
+.ant-pro-table-column-setting-title .uni-table-column-setting-reset.ant-btn-link {
+  height: 22px;
+  padding: 0;
+  margin-inline-start: 0;
+  line-height: 22px;
+  font-size: 14px;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.ant-pro-table-column-setting-title .uni-table-zebra-stripe-switch,
+.ant-pro-table-column-setting-title .uni-table-column-setting-pref-switch {
+  margin-inline-end: 0;
+  white-space: nowrap;
+  line-height: 22px;
+}
+
+.ant-pro-table-column-setting-overlay .uni-table-column-setting-pref-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  box-sizing: border-box;
+
+  .uni-table-column-setting-pref-switch {
+    margin-inline-start: 0;
+    line-height: 22px;
+  }
+}
+
+/* 列设置：固定面板宽度，避免悬停显隐固定按钮时横向抖动。
+   antd 6 浮层盒子是 .ant-popover-container（旧 .ant-popover-inner-content 已不存在）。
+   行内标题槽要放下「含税单价」加批量按钮（实测内容宽 94px），面板 280px 时标题槽约 108px。 */
+.ant-pro-table-column-setting-overlay.ant-popover {
+  .ant-popover-container,
+  .ant-popover-inner-content {
+    width: 280px;
+    min-width: 280px;
+    max-width: 280px;
+    box-sizing: border-box;
+    background: var(--ant-color-bg-elevated, #ffffff);
+  }
+
+  .ant-pro-table-column-setting-list-item {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+
+    &-title {
+      flex: 1;
+      min-width: 0;
+      max-width: none;
+
+      .ant-typography {
+        width: 100% !important;
+        max-width: 100%;
+      }
+    }
+
+    &-option {
+      display: flex !important;
+      visibility: hidden;
+      flex: 0 0 56px;
+      width: 56px;
+      min-width: 56px;
+      max-width: 56px;
+      justify-content: flex-end;
+      align-items: center;
+      float: none;
+      margin-inline-start: 4px;
+      box-sizing: border-box;
+
+      > span {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+    }
+
+    &:not(:has(.ant-pro-table-column-setting-list-item-option))::after {
+      content: '';
+      flex: 0 0 56px;
+      width: 56px;
+      min-width: 56px;
+      flex-shrink: 0;
+    }
+  }
+
+  .ant-tree-treenode:hover .ant-pro-table-column-setting-list-item-option {
+    visibility: visible;
+    display: flex !important;
+  }
+}
+
+.ant-pro-table-column-setting-overlay.ant-popover .ant-popover-container,
+.ant-pro-table-column-setting-overlay.ant-popover .ant-popover-inner,
+.ant-pro-table-column-setting-overlay.ant-popover .ant-popover-inner-content {
+  background: var(--ant-color-bg-elevated, #ffffff);
+}
+
+.ant-pro-table-column-setting-list .ant-tree-treenode {
+  align-items: center !important;
+}
+
+.ant-pro-table-column-setting-list .ant-tree-node-content-wrapper {
+  min-height: 24px;
+  overflow: hidden;
+}
+
+.ant-pro-table-column-setting-overlay .wo-operations-col-hint {
+  display: none !important;
+}
+
+/* 固定列分组禁止拖拽把手 */
+.uni-table-container .ant-pro-table-column-setting-list-group > span.ant-pro-table-column-setting-list-title:first-of-type + .ant-tree .ant-tree-draggable-icon,
+.uni-table-container .ant-pro-table-column-setting-list-group > span.ant-pro-table-column-setting-list-title:last-of-type + .ant-tree .ant-tree-draggable-icon {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ===== 两栏布局：scrollY 填高（禁止 overflow:hidden / overflow-y:auto 第二控制面） ===== */
+.two-column-layout-content > .uni-table-container.uni-table-scroll-y-mode {
+  flex: 1 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  height: 100% !important;
+
+  > div,
+  .ant-pro-table,
+  .ant-pro-table-container,
+  .ant-table-wrapper,
+  .ant-spin-nested-loading,
+  .ant-spin-container,
+  .ant-table,
+  .ant-table-container {
+    flex: 1 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    height: 100% !important;
+  }
+
+  .ant-pro-table-list-toolbar,
+  .ant-table-header,
+  .ant-table-pagination {
+    flex-shrink: 0 !important;
+  }
+
+  .ant-table-body {
+    flex: 1 !important;
+    min-height: 0 !important;
+  }
+}
+
+/* 两栏 + natural-height：不拉伸填满列高（复用上方 natural 纵滚关闭规则） */
+.two-column-layout-content > .uni-table-container.uni-table-natural-height {
+  height: auto !important;
+  flex: 0 1 auto !important;
+
+  > div,
+  .ant-pro-table,
+  .ant-pro-table-container,
+  .ant-table-wrapper,
+  .ant-spin-nested-loading,
+  .ant-spin-container,
+  .ant-table,
+  .ant-table-container {
+    height: auto !important;
+    flex: 0 1 auto !important;
+  }
+}
+
+/* UniTable 横滚（global 不再强制 overflow-x） */
+.uni-table-container .ant-table-wrapper .ant-table-body,
+.uni-table-container .ant-table-wrapper .ant-table-content {
+  overflow-x: auto;
+}
+
+/*
+ * 列宽合计已贴滚动口时禁止横条。
+ * rc-table 在设置 scroll.x 时把 overflowX:auto 写在 .ant-table-content 的内联样式上，
+ * 普通样式盖不住，所以这里必须 important。贴满视口时边框会多出几像素，否则仍画出横条。
+ * 列确实超出（无 uni-table-x-fit）仍走上面的 auto。
+ */
+.uni-table-container.uni-table-x-fit .ant-table-wrapper .ant-table-body,
+.uni-table-container.uni-table-x-fit .ant-table-wrapper .ant-table-content {
+  overflow-x: hidden !important;
+}
+
+.uni-table-container.uni-table-x-fit .ant-table-wrapper .ant-table-content::-webkit-scrollbar:horizontal,
+.uni-table-container.uni-table-x-fit .ant-table-wrapper .ant-table-body::-webkit-scrollbar:horizontal {
+  height: 0 !important;
+  display: none !important;
+}
+
+/* ===== UniTableDetail：与列表同一 scroll 契约（natural、禁 stable gutter） ===== */
+.uni-table-detail .uni-table-detail-scroll {
+  width: 100%;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+.uni-table-detail .ant-table-wrapper .ant-table-body,
+.uni-table-detail .ant-table-wrapper .ant-table-content {
+  overflow-y: hidden !important;
+  max-height: none !important;
+  scrollbar-gutter: auto !important;
+}
+
+.uni-table-detail .uni-table-detail-scroll:has(.ant-table-content) .ant-table-header table,
+.uni-table-detail .uni-table-detail-scroll:has(.ant-table-content) .ant-table-body table {
+  table-layout: fixed;
+}
+
+.uni-table-detail .ant-table-tbody > tr.ant-table-measure-row {
+  height: 0 !important;
+  line-height: 0 !important;
+  visibility: collapse;
+}
+
+.uni-table-detail .ant-table-tbody > tr.ant-table-measure-row > td {
+  padding: 0 !important;
+  border: none !important;
+  height: 0 !important;
+  line-height: 0 !important;
+}
+
+/*
+ * 表头拖宽（自研）：拖拽直接驱动该列 colgroup 宽度，列边缘即拖拽反馈（无独立指示层）。
+ * 把手悬停/拖拽显示主色线；拖拽中全列显示同色线，视觉与旧版一致。
+ * 注意：固定列表头由 antd 设 position: sticky + inline left/right；严禁对固定列覆盖为
+ * position: relative，否则 inline left/right 会把表头整格从正常流里偏移错位。
+ * position: sticky 本身即为绝对定位把手的 containing block。
+ */
+.uni-table-container,
+.uni-table-detail {
+  .ant-table-thead
+    > tr
+    > th.uni-table-resizable-th:not(.ant-table-cell-fix):not(.ant-table-cell-fix-left):not(.ant-table-cell-fix-right):not(.ant-table-cell-fix-start):not(.ant-table-cell-fix-end):not(.ant-table-cell-fix-sticky) {
+    position: relative;
+  }
+
+  .ant-table-thead > tr > th.uni-table-resizable-th {
+    overflow: unset;
+  }
+
+  .ant-table-thead > tr > th.uni-table-resizable-th .uni-table-resize-handle {
+    position: absolute;
+    top: 0;
+    right: -4px;
+    width: 9px;
+    height: 100%;
+    cursor: col-resize;
+    /* 必须低于 antd 固定列（--z-offset-reverse + zIndexTableFixed，最低 2）。
+       高于 1 时把手会盖住滑到固定列下面的表头。 */
+    z-index: 1;
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+    touch-action: none;
+  }
+
+  .ant-table-thead > tr > th.uni-table-resizable-th .uni-table-resize-handle::after {
+    content: '';
+    width: 2px;
+    align-self: stretch;
+    background: transparent;
+    transition: background-color 0.15s ease;
+  }
+
+  .ant-table-thead > tr > th.uni-table-resizable-th .uni-table-resize-handle:hover::after,
+  .ant-table-thead > tr > th.uni-table-resizable-th.uni-table-resizable-th--dragging .uni-table-resize-handle::after {
+    background: var(--ant-color-primary, #1677ff);
+  }
+
+  /* 拖拽中：列边缘本身高亮（单一几何，所见即所得） */
+  .ant-table-thead > tr > th.uni-table-resizable-th--dragging {
+    box-shadow: inset -1px 0 0 var(--ant-color-primary, #1677ff);
+  }
+}
+
+.uni-table-column-width-resize-help.ant-btn {
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--ant-color-text-tertiary);
+
+  &:hover {
+    color: var(--ant-color-text-secondary);
+    background: transparent !important;
+  }
+}

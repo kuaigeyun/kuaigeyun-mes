@@ -1,0 +1,57 @@
+/**
+ * 自定义字段表单布局样式（唯一真源）
+ *
+ * 禁止在页面/modal 内为自定义字段写额外 layout CSS。
+ */
+
+/* 作为无标题分组的子级时去掉 form-item 底边距；换行垂直间距由 Row gutter 第二分量提供 */
+.document-form-untitled-groups > .custom-fields-form-section-row {
+  .ant-form-item {
+    margin-bottom: 0;
+  }
+}
+
+.custom-fields-form-field-col {
+  min-width: 0;
+
+  .ant-form-item,
+  .ant-form-item-control,
+  .ant-form-item-control-input,
+  .ant-form-item-control-input-content {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .ant-input,
+  .ant-input-affix-wrapper,
+  .ant-input-number,
+  .ant-input-number-group-wrapper,
+  .ant-picker,
+  .ant-select,
+  .ant-select-selector {
+    width: 100% !important;
+  }
+}
+
+.custom-fields-form-json-item {
+  width: 100%;
+  display: flow-root;
+}
+
+/* 字段名与「自定义字段」徽章垂直居中对齐（禁止徽章相对文字上浮） */
+.custom-fields-form-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  vertical-align: middle;
+  line-height: 1.4;
+}
+
+.custom-fields-form-label-tag {
+  margin: 0;
+  font-size: 11px;
+  line-height: 18px;
+  flex-shrink: 0;
+}

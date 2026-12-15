@@ -1,0 +1,32 @@
+{
+  "generated_at": "2026-12-04T19:50:28",
+  "git_commit": "bbf765f91",
+  "tolerance": 0.1,
+  "note": "入口首屏闭包与 vendor 分包的 gz 体积；较基线上浮超过 tolerance 即阻断发版",
+  "entries": {
+    "index": {
+      "entry": "main-D-PvpIb4.js",
+      "chunks": 12,
+      "gz": 1869057
+    },
+    "login": {
+      "entry": "login-CSTwTd4S.js",
+      "chunks": 9,
+      "gz": 913044
+    }
+  },
+  "vendors": {
+    "vendor-altium.js": 302509,
+    "vendor-doc-viewer.js": 194647,
+    "vendor-echarts.js": 162996,
+    "vendor-gantt.js": 65605,
+    "vendor-libredwg.js": 715971,
+    "vendor-occt.js": 21051,
+    "vendor-three.js": 199094,
+    "vendor-univerjs.js": 2603421,
+    "vendor-xlsx.js": 413219,
+    "vendor.js": 775807
+  },
+  "total_gz": 23140015,
+  "chunk_count": 2408
+}

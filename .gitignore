@@ -1,0 +1,310 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+*.egg-info/
+*.egg
+# /dist/
+build/
+*.manifest
+*.bak
+*.backup
+*~
+
+# ===== Node =====
+node_modules/
+# Expo CLI 本地状态（本仓库前端为 Vite Web，勿提交）
+riveredge-frontend/.expo/
+.npm
+.pnpm-store/
+*.tsbuildinfo
+
+# ===== 构建产物 =====
+# PC Web 静态产物发布在专用仓 kuaigeyun-dist（根目录即 index.html/assets）；主仓不再入库。
+riveredge-frontend/dist/
+# 误生成在 src 下的构建输出勿提交：
+riveredge-frontend/src/dist/
+riveredge-frontend/src/dev-dist/
+riveredge-mobile/dist/
+# riveredge-frontend/static/ 允许提交，含 social 图标等静态资源，生产环境需拉取
+# CAD worker 由 postinstall 从 node_modules 拷贝，勿提交 13MB 解析包
+riveredge-frontend/static/cad-workers/
+riveredge-frontend/.vite/
+riveredge-frontend/scripts/.cache/
+*.log
+.logs/
+.backups/
+.tmp/
+.playwright-browsers/
+.caddy-data/
+.caddy-config/
+
+# ===== 部署面板 =====
+# riveredge-panel/ 已下线，见 fast-deploy/
+
+# ===== 环境与密钥 =====
+.env
+.env.local
+.env.*.local
+*.pem
+
+# ===== 运行时/缓存 =====
+riveredge-backend/uploads/
+riveredge-backend/backups/
+*.sqlite
+*.db
+
+# ===== IDE / Agent 本地产物 =====
+.agent/
+.agent-teams/
+.agent-audit/
+.argo/
+# AOCI / Agent：正式认知与 IDE 配置不进主仓（kuaigeyun-aoci / 本机工作区）
+aoci.txt
+aoci.meta.txt
+aoci.code.txt
+.aoci/
+AGENTS.md
+.gitattributes
+.cursor/
+.agents/
+.idea/
+.trae/
+.vscode/
+# 架构/编排临时产物（应放仓库外，如 D:\kuaigeyun-pro\_out-of-repo\）
+design/
+*.qea
+# CI：工作流在团队仓库中不跟踪（本地可自建 .github/workflows）
+.github/workflows/
+nul
+*.swp
+*.swo
+.DS_Store
+
+# ===== 本地/部署（不推送） =====
+# 移动端独立维护，不随主仓推送（本地保留 riveredge-mobile/）
+riveredge-mobile/
+# 闭源客户端（移动 App / 工位机），独立仓库或本地维护，不纳入主仓
+riveredge-app/
+
+# 工作区组装（本机/部署生成，勿提交）
+fast-deploy/tools/workspace/workspace.yaml
+# 历史路径；若本地仍残留可忽略
+tools/workspace/workspace.yaml
+/workspace.yaml
+
+# 专业 / 定制应用：源码在私有仓，经 fast-deploy/tools/workspace/compose.py 组装
+riveredge-backend/src/apps/kuaiai/
+riveredge-backend/src/apps/kuaireport/
+riveredge-backend/src/apps/kuaiiot/
+riveredge-backend/src/apps/kuaipd/
+riveredge-backend/src/apps/kuaiplm/
+riveredge-backend/src/apps/kuaicaiwu/
+riveredge-backend/src/apps/kuaioa/
+riveredge-backend/src/apps/pro_data_center/
+riveredge-backend/src/apps/ind_spoke_wheel/
+riveredge-backend/src/apps/ind_electronics/
+riveredge-backend/src/apps/ind_mold/
+riveredge-backend/src/apps/ind_relay/
+riveredge-backend/src/apps/ind_foreign_trade/
+riveredge-backend/src/apps/haoligo/
+riveredge-backend/src/apps/haolisales/
+riveredge-backend/src/apps/funide_oa/
+riveredge-frontend/src/apps/kuaiai/
+riveredge-frontend/src/apps/kuaireport/
+riveredge-frontend/src/apps/kuaiiot/
+riveredge-frontend/src/apps/kuaipd/
+riveredge-frontend/src/apps/kuaiplm/
+riveredge-frontend/src/apps/kuaicaiwu/
+riveredge-frontend/src/apps/kuaioa/
+riveredge-frontend/src/apps/pro-data-center/
+riveredge-frontend/src/apps/ind-spoke-wheel/
+riveredge-frontend/src/apps/ind-electronics/
+riveredge-frontend/src/apps/ind-mold/
+riveredge-frontend/src/apps/ind-relay/
+riveredge-frontend/src/apps/ind-foreign-trade/
+riveredge-frontend/src/apps/haoligo/
+riveredge-frontend/src/apps/haolisales/
+riveredge-frontend/src/apps/funide-oa/
+
+# 快连接/快视觉：专业包真源，不得纳入主仓索引
+riveredge-backend/src/apps/kuaiconnect/
+riveredge-backend/src/apps/kuaivision/
+riveredge-frontend/src/apps/kuaiconnect/
+riveredge-frontend/src/apps/kuaivision/
+
+# 快制造 finance 内轻财务 Pro 段（总账/成本/税/固定资产）；主仓只跟踪业财宿主
+riveredge-backend/src/apps/kuaizhizao/finance/manifest.json
+riveredge-backend/src/apps/kuaizhizao/finance/orm_models_gl.py
+riveredge-backend/src/apps/kuaizhizao/finance/api/gl.py
+riveredge-backend/src/apps/kuaizhizao/finance/api/router.py
+riveredge-backend/src/apps/kuaizhizao/finance/api/tax.py
+riveredge-backend/src/apps/kuaizhizao/finance/api/fixed_assets.py
+riveredge-backend/src/apps/kuaizhizao/finance/api/management_report.py
+riveredge-backend/src/apps/kuaizhizao/finance/api/cost/
+riveredge-backend/src/apps/kuaizhizao/finance/services/gl/
+riveredge-backend/src/apps/kuaizhizao/finance/services/tax/
+riveredge-backend/src/apps/kuaizhizao/finance/services/fa_asset_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/fa_category_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/fa_change_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/fa_core.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/fa_depreciation_methods.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/fa_depreciation_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/fa_asset_import_template.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/posting_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/voucher_code_utils.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/voucher_export_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/voucher_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/voucher_template_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/period_close_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/management_report_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/cost_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/standard_cost_service.py
+riveredge-backend/src/apps/kuaizhizao/finance/services/cost_list_core.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/account_balance.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/accounting_period.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/chart_of_account.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/cost_rule.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/fixed_asset.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/gl_accrual_item.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/gl_book_settings.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/gl_cash_flow_item.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/gl_cheque.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/gl_project.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/gl_transfer_template.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/standard_cost.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/tax_period_record.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/voucher.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/voucher_line.py
+riveredge-backend/src/apps/kuaizhizao/finance/models/voucher_summary.py
+
+# 本地构建发布脚本（各人自选保留，不提交）
+build-web.sh
+Build.web.sh
+# 仓库统一发布入口（fast-deploy 内）须纳入版本库；Windows 下与 Build.web.sh 大小写冲突
+!fast-deploy/build.web.sh
+!fast-deploy/lib/build_web_git.sh
+
+bin/
+deploy/
+# 仅忽略仓库根 scripts/（勿写 scripts/，会误伤 core/api/scripts 等产品包）
+/scripts/
+# 各 app 下一次性运维脚本（入库真源：riveredge-backend/scripts/ 白名单）
+riveredge-backend/src/core/scripts/
+riveredge-backend/src/apps/*/scripts/
+# 前端业务页：infra 脚本管理（勿被根目录 scripts/ 规则误伤）
+!riveredge-frontend/scripts/
+# 前端业务页：infra 脚本管理（勿被根目录 scripts/ 规则误伤）
+!riveredge-frontend/src/pages/infra/scripts/
+!riveredge-frontend/src/pages/infra/scripts/**
+# 后端脚本默认不入库；部署依赖的 pack 脚本例外
+!riveredge-backend/scripts/
+riveredge-backend/scripts/*
+!riveredge-backend/scripts/pack_sensitive_words.py
+!riveredge-backend/scripts/run_dev_server.py
+# 契约扫描（权限/时区/旁路）须入库，供本地与 CI --fail-on high
+!riveredge-backend/scripts/scan_permission_bypass.py
+!riveredge-backend/scripts/scan_manifest_permissions.py
+!riveredge-backend/scripts/scan_timezone_contract.py
+!riveredge-backend/scripts/scan_document_action_bypass.py
+!riveredge-backend/scripts/scan_finance_host_orm_imports.py
+!riveredge-backend/scripts/scan_finance_management_orm_registry.py
+!riveredge-backend/scripts/scan_tracked_gitignore_drift.py
+!riveredge-backend/scripts/scan_finance_host_pro_tracked.py
+# 单据字段规范扫描：词典与登记表随脚本入库（规范文档在本地 docs/notes/core-document-field-spec.md）
+!riveredge-backend/scripts/scan_document_fields.py
+!riveredge-backend/scripts/document_fields/
+riveredge-backend/scripts/document_fields/*
+!riveredge-backend/scripts/document_fields/*.yaml
+!riveredge-backend/scripts/tenant_kingdee_strong_consistency.py
+!riveredge-backend/scripts/lzh_reconcile_report.py
+# 性能门禁（docs/notes/core-performance-contract.md）：push.sh 推送前调用，须入库
+!riveredge-backend/scripts/perf/
+riveredge-backend/scripts/perf/*
+!riveredge-backend/scripts/perf/*.py
+
+# 部署面板脚本（勿被根目录 scripts/ 规则误伤）
+riveredge-panel/
+
+# ===== 覆盖率 =====
+.coverage
+htmlcov/
+.tox/
+
+# ===== docs（本地文档库；Git 跟踪对外部署说明 + 素材） =====
+docs/*
+!docs/部署指南.md
+!docs/单公网IP双机Caddy反向代理.md
+!docs/media/
+docs/media/*
+!docs/media/kuaige.png
+!docs/media/wechat.png
+
+# ===== 定制化应用（不入库）：规划文档、客户资料、独立移动端工程等 =====
+.custom/
+riveredge-adapt/
+# 好力 GO 等可选 OpenAPI 导出（本地 codegen 用，非运行时依赖）
+riveredge-backend/openapi/
+
+# ===== 本地单据产生工具（整目录不入库） =====
+.gen/
+
+# ===== 运维造数（流程造数 / 设备点检保养造数：本机保留，不入库） =====
+# 真源：.gen/liuchen/ ；改完后跑 .gen/liuchen/scripts/sync-to-app.ps1 同步到下列路径
+riveredge-backend/src/apps/kuaizhizao/services/flow_data_generate_service.py
+riveredge-backend/src/apps/kuaizhizao/services/flow_sim/
+riveredge-backend/src/apps/kuaizhizao/services/equipment_ops_data_generate_service.py
+riveredge-backend/src/apps/kuaizhizao/api/_local_flow_generate.py
+riveredge-backend/src/apps/kuaizhizao/api/_extract_mgmt.py
+riveredge-backend/src/apps/kuaizhizao/api/_build_local_flow.py
+riveredge-backend/src/apps/kuaizhizao/api/_check_local_flow.py
+riveredge-frontend/src/apps/kuaizhizao/services/flow-data-generate.ts
+riveredge-frontend/src/apps/kuaizhizao/services/equipment-ops-data-generate.ts
+riveredge-frontend/src/apps/kuaizhizao/pages/app-management/flow-data-generate/
+# ===== fast-deploy 本地生成物 =====
+# 生产环境一次性探针/补救脚本（本机专用，勿入库）
+fast-deploy/scripts/_*.py
+fast-deploy/scripts/*_prod.py
+fast-deploy/caddy/
+fast-deploy/.tools/
+fast-deploy/config/deploy.env
+fast-deploy/config/workbuddy-mcp.env
+fast-deploy/config/boot-service.env
+fast-deploy/config/caddy-extra-proxies.list
+
+# ===== Playwright E2E 运行产物 =====
+riveredge-frontend/e2e/output/
+riveredge-frontend/e2e/.auth/
+riveredge-frontend/e2e/routes.json
+
+# ===== 敏感词词库（禁止提交明文与封装包，避免托管平台扫描封库） =====
+riveredge-backend/src/core/data/sensitive_words/*
+!riveredge-backend/src/core/data/sensitive_words/NOTICE.md
+!riveredge-backend/src/core/data/sensitive_words/allowlist.txt
+!riveredge-backend/src/core/data/sensitive_words/LICENSE.*
+# 下载/打包过程中的明文词表（勿提交）
+riveredge-backend/src/core/data/sensitive_words/insult.txt
+riveredge-backend/src/core/data/sensitive_words/porn.txt
+riveredge-backend/src/core/data/sensitive_words/porn_types.txt
+riveredge-backend/src/core/data/sensitive_words/extra.txt
+
+# AOCI recovery: frontend blue-green build output is generated; git-ignore so AOCI auto-excludes
+riveredge-frontend/dist-green/
+riveredge-frontend/dist-blue/
+riveredge-frontend/dist-live/
+
+# AOCI agent host integration (machine-bound; do not commit)
+.codex/config.toml
+.codex/config.toml.backup.*
+.zcode/
+
+# 性能画像单次运行结果（基线在 perf/baselines/ 与 perf/query_budgets.json 里提交）
+riveredge-backend/perf/last_run.json
+
+# pytest 临时目录，不入库
+pytest-of-*/

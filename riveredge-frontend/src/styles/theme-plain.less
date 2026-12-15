@@ -1,0 +1,192 @@
+/**
+ * 简约主题（data-theme-style="plain"）全局弱化：语义色、装饰渐变、生命周期等
+ */
+
+[data-theme-style='plain'] {
+  /* Tag：简约模式保留基础成功/危险语义色，仅弱化警告等次要色 */
+  .ant-tag-success,
+  .ant-tag-green {
+    color: var(--ant-color-success-text, var(--ant-color-success)) !important;
+    background: var(--ant-color-success-bg) !important;
+    border-color: var(--ant-color-success-border) !important;
+  }
+
+  .ant-tag-processing,
+  .ant-tag-blue {
+    color: var(--re-status-active-text) !important;
+    background: var(--re-status-active-bg) !important;
+    border-color: var(--re-status-active-border) !important;
+  }
+
+  .ant-tag-warning,
+  .ant-tag-gold,
+  .ant-tag-orange {
+    color: var(--ant-color-text-secondary) !important;
+    background: var(--ant-color-fill-quaternary) !important;
+    border-color: var(--ant-color-border-secondary) !important;
+  }
+
+  .ant-tag-error,
+  .ant-tag-red,
+  .ant-tag-volcano {
+    color: var(--ant-color-error-text, var(--ant-color-error)) !important;
+    background: var(--ant-color-error-bg) !important;
+    border-color: var(--ant-color-error-border) !important;
+  }
+
+  /* 生命周期：简约模式保留语义色，避免徽章状态全部灰化 */
+  .uni-lifecycle-stepper,
+  .uni-lifecycle {
+    --uni-lc-done-solid: color-mix(in srgb, var(--ant-color-success) 62%, var(--ant-color-bg-container));
+    --uni-lc-done-label: color-mix(in srgb, var(--ant-color-success) 34%, var(--ant-color-text));
+  }
+
+  .uni-lifecycle-stepper__next-icon-wrap {
+    background: var(--ant-color-warning-bg);
+    color: var(--ant-color-warning);
+  }
+
+  /* 工作台 KPI 渐变 → 浅灰底 */
+  .dashboard-kpi-cell {
+    background: var(--ant-color-fill-quaternary) !important;
+  }
+
+  .dashboard-kpi-cell:hover {
+    background: var(--ant-color-primary-bg) !important;
+  }
+
+  /* 工作台使用提示：简约模式用主色副色（primary-bg） */
+  .dashboard-usage-tips__top {
+    background: var(--ant-color-primary-bg) !important;
+    border-bottom: 1px solid var(--ant-color-primary-border, color-mix(in srgb, var(--ant-color-primary) 22%, transparent));
+  }
+
+  .dashboard-usage-tips__decor-circle {
+    opacity: 1 !important;
+    background: color-mix(in srgb, var(--ant-color-primary) 14%, transparent) !important;
+  }
+
+  .dashboard-usage-tips__decor-circle--sm {
+    background: color-mix(in srgb, var(--ant-color-primary) 10%, transparent) !important;
+  }
+
+  .dashboard-usage-tips__icon {
+    color: var(--ant-color-primary) !important;
+  }
+
+  .dashboard-usage-tips__text {
+    color: var(--ant-color-text) !important;
+  }
+
+  [data-theme='dark'] .dashboard-usage-tips__top {
+    border-bottom-color: color-mix(in srgb, var(--ant-color-primary) 16%, transparent) !important;
+  }
+
+  [data-theme='dark'] .dashboard-usage-tips__decor-circle {
+    background: color-mix(in srgb, var(--ant-color-primary) 10%, transparent) !important;
+  }
+
+  [data-theme='dark'] .dashboard-usage-tips__decor-circle--sm {
+    background: color-mix(in srgb, var(--ant-color-primary) 6%, transparent) !important;
+  }
+
+  .dashboard-workplace-tip-card {
+    background: var(--ant-color-bg-container) !important;
+    border: var(--dashboard-card-border) !important;
+  }
+
+  /* WIP 操作卡语义色 */
+  .dashboard-wip-operation-card__metric-value--success,
+  .dashboard-wip-operation-card--plain .dashboard-wip-operation-card__metric-value--success {
+    color: var(--ant-color-success) !important;
+  }
+
+  .dashboard-wip-operation-card__metric-value--danger,
+  .dashboard-wip-operation-card--plain .dashboard-wip-operation-card__metric-value--danger {
+    color: var(--ant-color-error) !important;
+  }
+
+  .dashboard-wip-operation-card__metric-value--primary {
+    color: var(--ant-color-text) !important;
+  }
+
+  .dashboard-feed-item__stat--ok {
+    color: var(--ant-color-success) !important;
+  }
+
+  .dashboard-feed-item__stat--bad {
+    color: var(--ant-color-error) !important;
+  }
+
+  /* 列表页指标卡背景趋势图隐藏（数值色由 ListPageTemplate 处理） */
+  .list-page-stat-card__bg-chart {
+    display: none !important;
+  }
+
+  /* 工作台：快捷入口灰底 + 主色图标 */
+  .quick-entry-icon--plain .quick-entry-icon__box {
+    background: var(--ant-color-fill-tertiary) !important;
+    box-shadow: none !important;
+    border: 1px solid var(--ant-color-border-secondary);
+  }
+
+  [data-theme='dark'] .quick-entry-icon--plain .quick-entry-icon__box {
+    background: var(--ant-color-fill-secondary) !important;
+  }
+
+  /* 在制工序卡：简约模式 header 主色副色底 + 主色进度 */
+  .dashboard-wip-operation-card--plain .dashboard-wip-operation-card__head {
+    background: var(--ant-color-primary-bg) !important;
+  }
+
+  .dashboard-wip-operation-card--plain .dashboard-wip-operation-card__head-fill {
+    opacity: 1;
+  }
+
+  .dashboard-wip-operation-card--plain .dashboard-wip-operation-card__metric-value--primary {
+    color: var(--ant-color-text) !important;
+  }
+
+  /* 日历「今天」弱化为主色描边，不用大面积色块 */
+  .dashboard-cwc-cell--today {
+    background: var(--ant-color-fill-quaternary) !important;
+    color: var(--ant-color-text) !important;
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1px var(--ant-color-primary) !important;
+  }
+
+  /* 待办「处理」按钮：默认描边，减少强主色块 */
+  .dashboard-todo-item__action.ant-btn-primary {
+    background: transparent !important;
+    color: var(--ant-color-primary) !important;
+    border-color: var(--ant-color-primary) !important;
+    box-shadow: none !important;
+  }
+
+  .dashboard-todo-item__action.ant-btn-primary:hover {
+    background: var(--ant-color-primary-bg) !important;
+    color: var(--ant-color-primary) !important;
+    border-color: var(--ant-color-primary) !important;
+  }
+
+  /* 模块看板（销售中心、仓储看板等） */
+  .module-kpi-card--plain .module-kpi-card__icon-wrap .anticon,
+  .module-kpi-card--plain .module-kpi-card__icon-wrap svg {
+    color: var(--ant-color-primary) !important;
+  }
+
+  .module-kpi-card--plain .module-kpi-card__value,
+  .module-kpi-card--plain .module-kpi-card__value * {
+    color: var(--ant-color-primary) !important;
+  }
+
+  .module-shortcut-grid--plain .module-shortcut-grid__item .anticon,
+  .module-shortcut-grid--plain .module-shortcut-grid__item svg {
+    color: var(--ant-color-primary) !important;
+  }
+
+  .sales-module-dashboard .ant-pro-card .ant-pro-card-body .anticon[style*='color'],
+  .plan-module-dashboard .ant-pro-card .ant-pro-card-body .anticon[style*='color'] {
+    color: var(--ant-color-primary) !important;
+  }
+}

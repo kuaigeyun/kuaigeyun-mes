@@ -1,0 +1,363 @@
+/**
+ * uni-table-detail 通用明细表样式
+ *
+ * 框线：仅外层容器 1px 描边 + 表内行分隔 1px（避免与 global.less .ant-modal .ant-table 外框叠成粗线）
+ */
+
+/* 自绘明细表外框（FormLinesTableFrame）：页面自己画 Table 的明细表用，与 .uni-table-detail-body 同一外圈 */
+.uni-table-detail-frame {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--ant-color-border, #d9d9d9);
+  border-radius: var(--ant-border-radius, var(--ant-borderRadius, 6px));
+  overflow: hidden;
+  background: var(--ant-color-bg-container, #ffffff);
+
+  /* 与 .uni-table-detail-body 同一套表内线：表头底色 + 1px 行分隔，无竖线网格；单元格内边距同为 8px 12px */
+  .ant-table-container {
+    border: none !important;
+    border-radius: 0 !important;
+  }
+
+  /* 取消 global.less「.ant-modal .ant-table」叠加外框 */
+  .ant-table-wrapper .ant-table {
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .ant-table-content > table {
+    border-collapse: collapse;
+  }
+
+  .ant-table-thead > tr > th,
+  .ant-table-tbody > tr > td {
+    padding: 8px 12px !important;
+    border-inline-start: none !important;
+    border-inline-end: none !important;
+    border-top: none !important;
+    border-bottom: 1px solid var(--ant-color-split, rgba(5, 5, 5, 0.06)) !important;
+  }
+
+  .ant-table-thead > tr > th {
+    background: var(--ant-color-fill-alter, rgba(0, 0, 0, 0.02)) !important;
+    font-weight: var(--ant-font-weight-strong, 500);
+  }
+
+  .ant-table-tbody > tr:last-child > td {
+    border-bottom: none !important;
+  }
+
+  /* scroll.x 会插入测量行；上面的单元格 padding !important 会把它撑成一条空白 */
+  .ant-table-tbody > tr.ant-table-measure-row {
+    height: 0 !important;
+    line-height: 0 !important;
+    visibility: collapse;
+  }
+
+  .ant-table-tbody > tr.ant-table-measure-row > td {
+    padding: 0 !important;
+    border: none !important;
+    height: 0 !important;
+    line-height: 0 !important;
+  }
+}
+
+.uni-table-detail {
+  margin-bottom: 24px;
+  width: 100%;
+  --resizable-line-background: var(--ant-color-primary, #1677ff);
+
+  /* ===== 组件自有 Header ===== */
+  .uni-table-detail-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+    gap: 12px;
+
+    .detail-title {
+      font-size: var(--ant-font-size, 14px);
+      line-height: var(--ant-line-height, 22px);
+      font-weight: var(--ant-font-weight-strong, 500);
+      color: var(--ant-color-text, rgba(0, 0, 0, 0.88));
+      display: inline-flex;
+      align-items: center;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .required-mark {
+      color: var(--ant-color-error, #ff4d4f);
+      margin-right: 4px;
+      font-family: SimSun, sans-serif;
+    }
+
+    .uni-table-detail-header-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+
+      /*
+       * 明细表右上角标准操作：统一主题色描边（导入 / 添加 / 多选）。
+       * headerExtra 历史 Button 靠图标 :has 命中。
+       */
+      .ant-btn:has(.anticon-import),
+      .ant-btn:has(.anticon-plus),
+      .ant-btn:has(.anticon-appstore-add),
+      .ant-btn.uni-detail-action-import,
+      .ant-btn.uni-detail-action-add,
+      .ant-btn.uni-detail-action-batch {
+        color: var(--ant-color-primary, #1677ff);
+        border-color: var(--ant-color-primary, #1677ff);
+
+        &:not(:disabled):hover {
+          color: var(--ant-color-primary-hover, #4096ff);
+          border-color: var(--ant-color-primary-hover, #4096ff);
+        }
+      }
+    }
+  }
+
+  /*
+   * fixed:'right' 操作列：仅作用于 UniTableDetail 的 .uni-detail-table。
+   */
+  .uni-detail-table {
+    .ant-table-thead > tr > th {
+      background-color: var(--ant-color-bg-container, #ffffff) !important;
+    }
+
+    /* antd v6 固定列：左 fix-start / 右 fix-end（兼留旧版 fix-left / fix-right） */
+    .ant-table-thead > tr > th.uni-detail-drag-index-header,
+    .ant-table-thead > tr > th.uni-detail-fixed-op-header,
+    .ant-table-thead > tr > th.uni-detail-fixed-amount-header,
+    .ant-table-thead > tr > th.ant-table-cell-fix-start,
+    .ant-table-thead > tr > th.ant-table-cell-fix-left,
+    .ant-table-thead > tr > th.ant-table-cell-fix-left-first,
+    .ant-table-thead > tr > th.ant-table-cell-fix-end,
+    .ant-table-thead > tr > th.ant-table-cell-fix-right,
+    .ant-table-thead > tr > th.ant-table-cell-fix-right-first {
+      background: var(--ant-color-bg-container, #ffffff) !important;
+      z-index: calc(var(--ant-z-index-table-fixed, 2) + 1);
+    }
+
+    .ant-table-tbody > tr > td.uni-detail-drag-index-cell,
+    .ant-table-tbody > tr > td.ant-table-cell-fix-start,
+    .ant-table-tbody > tr > td.ant-table-cell-fix-left,
+    .ant-table-tbody > tr > td.ant-table-cell-fix-left-first,
+    .ant-table-tbody > tr > td.ant-table-cell-fix-end,
+    .ant-table-tbody > tr > td.ant-table-cell-fix-right,
+    .ant-table-tbody > tr > td.ant-table-cell-fix-right-first {
+      background: var(--ant-color-bg-container, #ffffff) !important;
+    }
+
+    .ant-table-summary > tr > td.uni-detail-fixed-amount-summary,
+    .ant-table-summary > tr > td.uni-detail-fixed-op-summary {
+      background: var(--ant-color-bg-container, #ffffff) !important;
+    }
+
+    .ant-input-number-input::selection,
+    .ant-input::selection {
+      background-color: var(--ant-color-primary, #1677ff);
+      color: #fff;
+      border-radius: 0;
+    }
+
+    .ant-table-thead > tr > th.uni-detail-drag-index-header,
+    .ant-table-tbody > tr > td.uni-detail-drag-index-cell {
+      padding-inline: 8px;
+    }
+
+    .uni-detail-drag-index-cell .ant-space {
+      flex-wrap: nowrap;
+      max-width: 100%;
+    }
+  }
+
+  /* 明细表外框：唯一外圈 1px */
+  .uni-table-detail-body {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    border: 1px solid var(--ant-color-border, #d9d9d9);
+    border-radius: var(--ant-border-radius, var(--ant-borderRadius, 6px));
+    overflow: hidden;
+    background: var(--ant-color-bg-container, #ffffff);
+
+    /* scroll / gutter / table-layout / measure-row → uni-table.less（唯一契约） */
+
+    /* 取消 global.less「.ant-modal .ant-table」叠加外框 */
+    .ant-table-wrapper .ant-table {
+      border: none !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
+
+    .ant-table-container {
+      border: none !important;
+      border-radius: 0 !important;
+    }
+
+    .ant-table-content > table {
+      border-collapse: collapse;
+    }
+
+    /* 标准 1px 行分隔，无竖线网格 */
+    .ant-table-thead > tr > th,
+    .ant-table-tbody > tr > td {
+      padding: 8px 12px !important;
+      border-inline-start: none !important;
+      border-inline-end: none !important;
+      border-top: none !important;
+      border-bottom: 1px solid var(--ant-color-split, rgba(5, 5, 5, 0.06)) !important;
+    }
+
+    .ant-table-thead > tr > th {
+      background: var(--ant-color-fill-alter, rgba(0, 0, 0, 0.02)) !important;
+      font-weight: var(--ant-font-weight-strong, 500);
+    }
+
+    .ant-table-tbody > tr:last-child > td {
+      border-bottom: none !important;
+    }
+
+    /* 出现横向滚动时保留末行底部分隔线，作为滚动条轨道上侧框线 */
+    .uni-table-detail-scroll.uni-table-detail-has-scroll-x {
+      .ant-table-tbody > tr:last-child > td {
+        border-bottom: 1px solid var(--ant-color-split, rgba(5, 5, 5, 0.06)) !important;
+      }
+    }
+
+    .ant-table-tbody > tr:hover > td {
+      background: var(--ant-color-fill-alter, rgba(0, 0, 0, 0.02));
+    }
+  }
+
+  /* hand-roll 页：仅有 .uni-detail-table、无 body 包裹时，同样去掉 modal 外框叠线 */
+  .uni-table-detail-scroll > .ant-table-wrapper .ant-table,
+  > .ant-table-wrapper > .ant-table {
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  /* ===== 表头文字不换行 ===== */
+  .ant-table-thead > tr > th,
+  .ant-table-thead > tr > th .ant-table-cell,
+  .ant-table-thead > tr > th .ant-table-column-title {
+    white-space: nowrap !important;
+  }
+
+  /* ===== 单元格允许内容（下拉/弹层）溢出 ===== */
+  .ant-table-tbody > tr > td {
+    overflow: visible !important;
+
+    /* 省略格必须保持裁切，否则长文本盖过相邻列（质检方案·检验步骤合格标准实测被盖） */
+    &.ant-table-cell-ellipsis {
+      overflow: hidden !important;
+    }
+  }
+
+  /* ===== 带单位的输入框（addonAfter / addonBefore）单位格收窄 ===== */
+  .ant-input-number-group-addon,
+  .ant-input-group-addon {
+    padding-inline: 6px;
+    min-width: 0;
+  }
+
+  /*
+   * ===== 数字/金额输入框宽度自适应 =====
+   * 列宽固定时长数字会被输入框截断（尤其右侧小数位看不到，容易看错）。
+   * 用 field-sizing 让输入框随内容增长；min-width:100% 保证不小于单元格，
+   * 不支持 field-sizing 的浏览器会优雅退化为原有「占满单元格」行为（不劣化）。
+   */
+  .ant-table-tbody {
+    .ant-input-number {
+      width: auto !important;
+      min-width: 100%;
+      max-width: 320px;
+    }
+
+    .ant-input-number-input {
+      field-sizing: content;
+    }
+
+    /* 带 addon(%) 的税率框：维持占满单元格，不参与自适应增宽 */
+    .ant-input-number-group-wrapper {
+      width: 100% !important;
+      min-width: 0;
+    }
+
+    .ant-input-number-group-wrapper .ant-input-number {
+      width: 100% !important;
+      min-width: 0;
+      max-width: none;
+    }
+  }
+
+  /* ===== 隐藏行级校验错误提示（以表单整体提示为准） ===== */
+  .ant-form-item-explain,
+  .ant-form-item-explain-error {
+    display: none !important;
+  }
+
+  /* ===== 紧凑模式下表单项零外边距 ===== */
+  .ant-form-item {
+    margin-bottom: 0 !important;
+  }
+
+  /* ===== 物料列：Select 占满可用宽度 ===== */
+  .uni-detail-material-cell {
+    .ant-form-item,
+    .ant-form-item-control,
+    .ant-form-item-control-input,
+    .ant-select {
+      width: 100% !important;
+      min-width: 0;
+    }
+  }
+
+  /* ===== 输入选中态 ===== */
+  .uni-detail-table .ant-input-number-input::selection,
+  .uni-detail-table .ant-input::selection {
+    background-color: var(--ant-color-primary, #1677ff);
+    color: #fff;
+    border-radius: 0;
+  }
+
+  /* ===== 表格 footer（添加行 / 批量选择 按钮区） ===== */
+  .ant-table-footer {
+    background: transparent;
+    padding: 8px 12px;
+    border: none;
+    border-top: 1px solid var(--ant-color-split, rgba(5, 5, 5, 0.06)) !important;
+  }
+
+  /* 受邀供应商等嵌在表头区的空状态（明暗色跟 token） */
+  .uni-table-detail-empty-panel {
+    padding: 12px 16px;
+    text-align: center;
+    border-radius: var(--ant-border-radius, 4px);
+    border: 1px dashed var(--ant-color-border);
+    background: var(--ant-color-fill-quaternary);
+    color: var(--ant-color-text-tertiary);
+  }
+
+  .detail-table-footer {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    width: 100%;
+
+    .ant-btn-dashed {
+      border-color: var(--ant-color-border, #d9d9d9);
+      &:hover {
+        border-color: var(--ant-color-primary, #1677ff);
+        color: var(--ant-color-primary, #1677ff);
+      }
+    }
+  }
+}

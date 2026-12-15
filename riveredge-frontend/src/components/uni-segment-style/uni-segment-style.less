@@ -1,0 +1,112 @@
+/**
+ * 分段选择器四档（选中色全站同一套）：
+ * - uni-segment-style-standard-container  标准大小适应容器
+ * - uni-segment-style-standard-text       标准大小适应文字
+ * - uni-segment-style-compact-text        紧凑大小适应文字
+ * - uni-segment-style-title               标题专用，略高于字段标题文字
+ */
+
+.ant-segmented:not(.ant-segmented-disabled) {
+  .ant-segmented-thumb,
+  .ant-segmented-item-selected:not(.ant-segmented-item-disabled) {
+    background: var(--ant-color-primary) !important;
+  }
+
+  .ant-segmented-item-selected:not(.ant-segmented-item-disabled),
+  .ant-segmented-item-selected:not(.ant-segmented-item-disabled) .ant-segmented-item-label {
+    color: var(--ant-color-text-light-solid) !important;
+  }
+}
+
+.uni-segment-style-shell() {
+  box-sizing: border-box;
+  border: 1px solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius);
+  background: var(--ant-color-bg-container);
+  box-shadow: none;
+
+  .ant-segmented-group {
+    height: 100%;
+  }
+
+  .ant-segmented-item,
+  .ant-segmented-thumb {
+    border-radius: max(0px, calc(var(--ant-border-radius) - 2px));
+  }
+
+  .ant-segmented-item-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+  }
+}
+
+.ant-segmented.uni-segment-style-standard-container,
+.ant-segmented.uni-segment-style-standard-text {
+  .uni-segment-style-shell();
+  height: 32px;
+  padding: 2px;
+
+  .ant-segmented-item-label {
+    min-height: 26px;
+    line-height: 26px;
+    font-size: var(--ant-font-size, 14px);
+  }
+}
+
+.ant-segmented.uni-segment-style-standard-container {
+  display: flex;
+  width: 100%;
+}
+
+.ant-segmented.uni-segment-style-standard-text,
+.ant-segmented.uni-segment-style-compact-text,
+.ant-segmented.uni-segment-style-title {
+  display: inline-flex;
+  width: max-content;
+  max-width: 100%;
+}
+
+.ant-segmented.uni-segment-style-compact-text {
+  .uni-segment-style-shell();
+  height: var(--ant-control-height-sm, 24px);
+  padding: 2px;
+
+  .ant-segmented-item-label {
+    min-height: 0;
+    height: 100%;
+    line-height: 18px;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+}
+
+/* 略高于标题文字（标题 span 为 1em），避免选中块过扁；仍低于紧凑档 24px */
+.ant-segmented.uni-segment-style-title {
+  .uni-segment-style-shell();
+  height: calc(1em + 6px) !important;
+  min-height: 0 !important;
+  padding: 1px !important;
+  font-size: inherit;
+  align-self: center;
+  vertical-align: middle;
+
+  .ant-segmented-item,
+  .ant-segmented-thumb {
+    border-radius: max(0px, calc(var(--ant-border-radius) - 1px));
+  }
+
+  .ant-segmented-thumb {
+    padding-block: 0 !important;
+  }
+
+  .ant-segmented-item-label {
+    min-height: 0 !important;
+    height: 100% !important;
+    line-height: 1 !important;
+    padding-block: 0 !important;
+    padding-inline: 6px !important;
+    font-size: 12px !important;
+  }
+}
